@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run the mkbus_gw1nz FPGA tools from fpga/.venv (created by: python3 fpga/install.py).
+HERE="$(cd "$(dirname "$0")" && pwd)"
+if [ ! -x "$HERE/.venv/bin/python" ]; then
+    echo "mkbus_gw1nz is not installed yet: run  python3 $HERE/install.py" >&2
+    exit 1
+fi
+exec "$HERE/.venv/bin/python" -m mkbus_gw1nz "$@"

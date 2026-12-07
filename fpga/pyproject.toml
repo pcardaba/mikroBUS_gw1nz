@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mkbus_gw1nz"
+dynamic = ["version"]
+description = "FPGA design flow and cockpit (open-source tools, optionally Gowin EDA) for the mikroBUS_gw1nz add-on board with a GW1NZ-LV1 FPGA"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+# Core toolchain, pinned: the YoWASP nextpnr package requires this exact Apicula version
+# (its chip database and the Apicula packer must match).  Update the three together and run
+# `mkbus_gw1nz selftest` (CI does it on Linux and Windows).
+dependencies = [
+    "yowasp-yosys==0.71.0.0.post1285",
+    "yowasp-nextpnr-himbaechel-gowin==0.11.1.0.post826",
+    "Apycula==0.32",
+    "tomli>=1.1; python_version<'3.11'",
+]
+
+[project.scripts]
+mkbus_gw1nz = "mkbus_gw1nz.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "mkbus_gw1nz.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mkbus_gw1nz = ["board/*.json", "templates/**/*", "web/*"]

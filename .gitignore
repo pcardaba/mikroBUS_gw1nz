@@ -1,0 +1,38 @@
+# Local notes / assistant instructions (not versioned)
+CLAUDE.md
+last_session_comments.md
+public_release_audit.md
+
+# Private documents, never versioned: vendor datasheets / user guides (third-party copyright:
+# reference them by link only), standards, working images and notes of no use to visitors.
+# docs/ is the user documentation of the board and is fully versioned (tools/gen_docs.py + docs/README.md).
+docs_private/
+
+# Old design revisions kept locally (rev 0)
+archive/
+
+# KiCad
+*-backups/
+fp-info-cache
+*.kicad_prl
+*.lck
+_autosave-*
+*.bak
+\#auto_saved_files#
+
+# Python
+__pycache__/
+*.pyc
+
+# Manufacturing outputs (tools/gen_fab.py): Gerbers, BOM, CPL for JLCPCB.
+# Regenerate when needed and attach them to the GitHub release of each board revision.
+production/
+
+# Intermediate routing files (tools/route_pcb.py)
+build/
+
+# FPGA tools (fpga/install.py): virtual environment, downloaded OSS CAD Suite, package metadata.
+# FPGA project outputs go to <project>/build/ (ignored by the build/ rule above).
+fpga/.venv/
+fpga/.tools/
+*.egg-info/

@@ -1,0 +1,1312 @@
+{
+ "generated_by": "tools/gen_cst.py (from tools/design.py), do not edit",
+ "board": "mikroBUS_gw1nz",
+ "title": "GW1NZ-LV1 FPGA mikroBUS add-on board (size L)",
+ "rev": "1.2",
+ "device": "GW1NZ-LV1QN48C6/I5",
+ "family": "GW1NZ-1",
+ "io_type": "LVCMOS33",
+ "vccio": 3.3,
+ "clock": {
+  "pin": "CLK",
+  "mhz": 24.576
+ },
+ "nextpnr_vopt": [
+  "sspi_as_gpio"
+ ],
+ "pack_options": [
+  "--sspi_as_gpio",
+  "--mspi_as_gpio"
+ ],
+ "connectors": {
+  "J1": "mikroBUS left row (AN, RST, CS, SCK, MISO, MOSI, 3V3, GND)",
+  "J2": "mikroBUS right row (PWM, INT, RX, TX, SCL, SDA, 5V, GND)",
+  "J3": "user I/O, left column (pins 1-9, GND on 10)",
+  "J4": "user I/O, right column (pins 1-9, GND on 10)",
+  "J5": "JTAG, 2x5 (Gowin download cable pinout): 1 TCK, 2 GND, 3 TDI, 5 TDO, 6 VCC, 9 TMS, 10 GND",
+  "J6": "JTAGSEL_N recovery jumper"
+ },
+ "pins": [
+  {
+   "name": "CLK",
+   "group": "board",
+   "fpga_pin": 33,
+   "io": "IOR5A",
+   "gowin": "IOR5A/GCLKT_2/RPLL_T_in",
+   "bank": 1,
+   "net": "CLK_24M576",
+   "connector": null,
+   "conn_pin": null,
+   "silk": null,
+   "default_pull": "none",
+   "direction": "in",
+   "notes": [
+    "24.576 MHz oscillator (X1), input only",
+    "global clock input (GCLKT_2)",
+    "PLL clock input"
+   ],
+   "aliases": [
+    "33",
+    "CLK_24M576",
+    "IOR5A",
+    "clk_24m576"
+   ]
+  },
+  {
+   "name": "RESET",
+   "group": "board",
+   "fpga_pin": 6,
+   "io": "IOT9A",
+   "gowin": "IOT9A/SCLK",
+   "bank": 0,
+   "net": "USER_RST_N",
+   "connector": null,
+   "conn_pin": null,
+   "silk": "RESET",
+   "default_pull": "up",
+   "direction": "in",
+   "notes": [
+    "RESET push button SW1, active low, 10k pull-up + 1 ms RC debounce on the board, input only",
+    "configuration pin SCLK, used as user I/O"
+   ],
+   "aliases": [
+    "6",
+    "IOT9A",
+    "USER_RST_N",
+    "user_rst_n"
+   ]
+  },
+  {
+   "name": "RST",
+   "group": "mikroBUS",
+   "fpga_pin": 18,
+   "io": "IOR6H",
+   "gowin": "IOR6H",
+   "bank": 1,
+   "net": "MB_RST",
+   "connector": "J1",
+   "conn_pin": 2,
+   "silk": "RST/IOR6H",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "18",
+    "IOR6H",
+    "MB_RST",
+    "mb_rst",
+    "J1.2"
+   ]
+  },
+  {
+   "name": "CS",
+   "group": "mikroBUS",
+   "fpga_pin": 19,
+   "io": "IOR6J",
+   "gowin": "IOR6J/DOUT",
+   "bank": 1,
+   "net": "MB_CS",
+   "connector": "J1",
+   "conn_pin": 3,
+   "silk": "CS/IOR6J",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin DOUT, used as user I/O"
+   ],
+   "aliases": [
+    "19",
+    "IOR6J",
+    "MB_CS",
+    "mb_cs",
+    "J1.3"
+   ]
+  },
+  {
+   "name": "SCK",
+   "group": "mikroBUS",
+   "fpga_pin": 27,
+   "io": "IOR7A",
+   "gowin": "IOR7A/GCLKT_3/SSPI_CS_N",
+   "bank": 1,
+   "net": "MB_SCK",
+   "connector": "J1",
+   "conn_pin": 4,
+   "silk": "SCK/IOR7A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "global clock input (GCLKT_3)",
+    "configuration pin SSPI_CS_N, used as user I/O"
+   ],
+   "aliases": [
+    "27",
+    "IOR7A",
+    "MB_SCK",
+    "mb_sck",
+    "J1.4"
+   ]
+  },
+  {
+   "name": "MISO",
+   "group": "mikroBUS",
+   "fpga_pin": 20,
+   "io": "IOR10A",
+   "gowin": "IOR10A",
+   "bank": 1,
+   "net": "MB_MISO",
+   "connector": "J1",
+   "conn_pin": 5,
+   "silk": "MISO/IOR10A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "20",
+    "IOR10A",
+    "MB_MISO",
+    "mb_miso",
+    "J1.5"
+   ]
+  },
+  {
+   "name": "MOSI",
+   "group": "mikroBUS",
+   "fpga_pin": 21,
+   "io": "IOR7B",
+   "gowin": "IOR7B/GCLKC_3",
+   "bank": 1,
+   "net": "MB_MOSI",
+   "connector": "J1",
+   "conn_pin": 6,
+   "silk": "MOSI/IOR7B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "global clock input (GCLKC_3)"
+   ],
+   "aliases": [
+    "21",
+    "IOR7B",
+    "MB_MOSI",
+    "mb_mosi",
+    "J1.6"
+   ]
+  },
+  {
+   "name": "PWM",
+   "group": "mikroBUS",
+   "fpga_pin": 30,
+   "io": "IOR6C",
+   "gowin": "IOR6C/MCS_N",
+   "bank": 1,
+   "net": "MB_PWM",
+   "connector": "J2",
+   "conn_pin": 1,
+   "silk": "PWM/IOR6C",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin MCS_N, used as user I/O"
+   ],
+   "aliases": [
+    "30",
+    "IOR6C",
+    "MB_PWM",
+    "mb_pwm",
+    "J2.1"
+   ]
+  },
+  {
+   "name": "INT",
+   "group": "mikroBUS",
+   "fpga_pin": 29,
+   "io": "IOR6E",
+   "gowin": "IOR6E/FASTRD_N",
+   "bank": 1,
+   "net": "MB_INT",
+   "connector": "J2",
+   "conn_pin": 2,
+   "silk": "INT/IOR6E",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin FASTRD_N, used as user I/O"
+   ],
+   "aliases": [
+    "29",
+    "IOR6E",
+    "MB_INT",
+    "mb_int",
+    "J2.2"
+   ]
+  },
+  {
+   "name": "RX",
+   "group": "mikroBUS",
+   "fpga_pin": 28,
+   "io": "IOR6I",
+   "gowin": "IOR6I/CLKHOLD_N",
+   "bank": 1,
+   "net": "MB_RX",
+   "connector": "J2",
+   "conn_pin": 3,
+   "silk": "RX/IOR6I",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin CLKHOLD_N, used as user I/O"
+   ],
+   "aliases": [
+    "28",
+    "IOR6I",
+    "MB_RX",
+    "mb_rx",
+    "J2.3"
+   ]
+  },
+  {
+   "name": "TX",
+   "group": "mikroBUS",
+   "fpga_pin": 24,
+   "io": "IOR8A",
+   "gowin": "IOR8A/SO",
+   "bank": 1,
+   "net": "MB_TX",
+   "connector": "J2",
+   "conn_pin": 4,
+   "silk": "TX/IOR8A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin SO, used as user I/O"
+   ],
+   "aliases": [
+    "24",
+    "IOR8A",
+    "MB_TX",
+    "mb_tx",
+    "J2.4"
+   ]
+  },
+  {
+   "name": "SCL",
+   "group": "mikroBUS",
+   "fpga_pin": 23,
+   "io": "IOR8B",
+   "gowin": "IOR8B",
+   "bank": 1,
+   "net": "MB_SCL",
+   "connector": "J2",
+   "conn_pin": 5,
+   "silk": "SCL/IOR8B",
+   "default_pull": "none",
+   "direction": "inout",
+   "notes": [
+    "4.7k pull-up to 3.3 V on the board"
+   ],
+   "aliases": [
+    "23",
+    "IOR8B",
+    "MB_SCL",
+    "mb_scl",
+    "J2.5"
+   ]
+  },
+  {
+   "name": "SDA",
+   "group": "mikroBUS",
+   "fpga_pin": 22,
+   "io": "IOR9A",
+   "gowin": "IOR9A/SI",
+   "bank": 1,
+   "net": "MB_SDA",
+   "connector": "J2",
+   "conn_pin": 6,
+   "silk": "SDA/IOR9A",
+   "default_pull": "none",
+   "direction": "inout",
+   "notes": [
+    "4.7k pull-up to 3.3 V on the board",
+    "configuration pin SI, used as user I/O"
+   ],
+   "aliases": [
+    "22",
+    "IOR9A",
+    "MB_SDA",
+    "mb_sda",
+    "J2.6"
+   ]
+  },
+  {
+   "name": "IOT10B",
+   "group": "header",
+   "fpga_pin": 8,
+   "io": "IOT10B",
+   "gowin": "IOT10B/GCLKC_0",
+   "bank": 0,
+   "net": "IO_IOT10B",
+   "connector": "J3",
+   "conn_pin": 1,
+   "silk": "IOT10B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "global clock input (GCLKC_0)"
+   ],
+   "aliases": [
+    "8",
+    "IO_IOT10B",
+    "io_iot10b",
+    "J3.1"
+   ]
+  },
+  {
+   "name": "IOR2A",
+   "group": "header",
+   "fpga_pin": 9,
+   "io": "IOR2A",
+   "gowin": "IOR2A",
+   "bank": 1,
+   "net": "IO_IOR2A",
+   "connector": "J3",
+   "conn_pin": 2,
+   "silk": "IOR2A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "9",
+    "IO_IOR2A",
+    "io_ior2a",
+    "J3.2"
+   ]
+  },
+  {
+   "name": "IOR2B",
+   "group": "header",
+   "fpga_pin": 10,
+   "io": "IOR2B",
+   "gowin": "IOR2B",
+   "bank": 1,
+   "net": "IO_IOR2B",
+   "connector": "J3",
+   "conn_pin": 3,
+   "silk": "IOR2B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "10",
+    "IO_IOR2B",
+    "io_ior2b",
+    "J3.3"
+   ]
+  },
+  {
+   "name": "IOR3A",
+   "group": "header",
+   "fpga_pin": 11,
+   "io": "IOR3A",
+   "gowin": "IOR3A",
+   "bank": 1,
+   "net": "IO_IOR3A",
+   "connector": "J3",
+   "conn_pin": 4,
+   "silk": "IOR3A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "11",
+    "IO_IOR3A",
+    "io_ior3a",
+    "J3.4"
+   ]
+  },
+  {
+   "name": "IOR10B",
+   "group": "header",
+   "fpga_pin": 13,
+   "io": "IOR10B",
+   "gowin": "IOR10B",
+   "bank": 1,
+   "net": "IO_IOR10B",
+   "connector": "J3",
+   "conn_pin": 5,
+   "silk": "IOR10B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "13",
+    "IO_IOR10B",
+    "io_ior10b",
+    "J3.5"
+   ]
+  },
+  {
+   "name": "IOR6B",
+   "group": "header",
+   "fpga_pin": 14,
+   "io": "IOR6B",
+   "gowin": "IOR6B/MO",
+   "bank": 1,
+   "net": "IO_IOR6B",
+   "connector": "J3",
+   "conn_pin": 6,
+   "silk": "IOR6B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin MO, used as user I/O"
+   ],
+   "aliases": [
+    "14",
+    "IO_IOR6B",
+    "io_ior6b",
+    "J3.6"
+   ]
+  },
+  {
+   "name": "IOR6D",
+   "group": "header",
+   "fpga_pin": 15,
+   "io": "IOR6D",
+   "gowin": "IOR6D/MCLK",
+   "bank": 1,
+   "net": "IO_IOR6D",
+   "connector": "J3",
+   "conn_pin": 7,
+   "silk": "IOR6D",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin MCLK, used as user I/O"
+   ],
+   "aliases": [
+    "15",
+    "IO_IOR6D",
+    "io_ior6d",
+    "J3.7"
+   ]
+  },
+  {
+   "name": "IOR6F",
+   "group": "header",
+   "fpga_pin": 16,
+   "io": "IOR6F",
+   "gowin": "IOR6F",
+   "bank": 1,
+   "net": "IO_IOR6F",
+   "connector": "J3",
+   "conn_pin": 8,
+   "silk": "IOR6F",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "16",
+    "IO_IOR6F",
+    "io_ior6f",
+    "J3.8"
+   ]
+  },
+  {
+   "name": "IOR6G",
+   "group": "header",
+   "fpga_pin": 17,
+   "io": "IOR6G",
+   "gowin": "IOR6G",
+   "bank": 1,
+   "net": "IO_IOR6G",
+   "connector": "J3",
+   "conn_pin": 9,
+   "silk": "IOR6G",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "17",
+    "IO_IOR6G",
+    "io_ior6g",
+    "J3.9"
+   ]
+  },
+  {
+   "name": "IOT10A",
+   "group": "header",
+   "fpga_pin": 47,
+   "io": "IOT10A",
+   "gowin": "IOT10A/GCLKT_0",
+   "bank": 0,
+   "net": "IO_IOT10A",
+   "connector": "J4",
+   "conn_pin": 1,
+   "silk": "IOT10A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "global clock input (GCLKT_0)"
+   ],
+   "aliases": [
+    "47",
+    "IO_IOT10A",
+    "io_iot10a",
+    "J4.1"
+   ]
+  },
+  {
+   "name": "IOT15B",
+   "group": "header",
+   "fpga_pin": 41,
+   "io": "IOT15B",
+   "gowin": "IOT15B",
+   "bank": 0,
+   "net": "IO_IOT15B",
+   "connector": "J4",
+   "conn_pin": 2,
+   "silk": "IOT15B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "41",
+    "IO_IOT15B",
+    "io_iot15b",
+    "J4.2"
+   ]
+  },
+  {
+   "name": "IOT16A",
+   "group": "header",
+   "fpga_pin": 40,
+   "io": "IOT16A",
+   "gowin": "IOT16A",
+   "bank": 0,
+   "net": "IO_IOT16A",
+   "connector": "J4",
+   "conn_pin": 3,
+   "silk": "IOT16A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "40",
+    "IO_IOT16A",
+    "io_iot16a",
+    "J4.3"
+   ]
+  },
+  {
+   "name": "IOT16B",
+   "group": "header",
+   "fpga_pin": 39,
+   "io": "IOT16B",
+   "gowin": "IOT16B",
+   "bank": 0,
+   "net": "IO_IOT16B",
+   "connector": "J4",
+   "conn_pin": 4,
+   "silk": "IOT16B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "39",
+    "IO_IOT16B",
+    "io_iot16b",
+    "J4.4"
+   ]
+  },
+  {
+   "name": "IOT17A",
+   "group": "header",
+   "fpga_pin": 38,
+   "io": "IOT17A",
+   "gowin": "IOT17A",
+   "bank": 0,
+   "net": "IO_IOT17A",
+   "connector": "J4",
+   "conn_pin": 5,
+   "silk": "IOT17A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "38",
+    "IO_IOT17A",
+    "io_iot17a",
+    "J4.5"
+   ]
+  },
+  {
+   "name": "IOT17B",
+   "group": "header",
+   "fpga_pin": 35,
+   "io": "IOT17B",
+   "gowin": "IOT17B",
+   "bank": 0,
+   "net": "IO_IOT17B",
+   "connector": "J4",
+   "conn_pin": 6,
+   "silk": "IOT17B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "35",
+    "IO_IOT17B",
+    "io_iot17b",
+    "J4.6"
+   ]
+  },
+  {
+   "name": "IOR3B",
+   "group": "header",
+   "fpga_pin": 34,
+   "io": "IOR3B",
+   "gowin": "IOR3B",
+   "bank": 1,
+   "net": "IO_IOR3B",
+   "connector": "J4",
+   "conn_pin": 7,
+   "silk": "IOR3B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [],
+   "aliases": [
+    "34",
+    "IO_IOR3B",
+    "io_ior3b",
+    "J4.7"
+   ]
+  },
+  {
+   "name": "IOR5B",
+   "group": "header",
+   "fpga_pin": 32,
+   "io": "IOR5B",
+   "gowin": "IOR5B/GCLKC_2",
+   "bank": 1,
+   "net": "IO_IOR5B",
+   "connector": "J4",
+   "conn_pin": 8,
+   "silk": "IOR5B",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "global clock input (GCLKC_2)"
+   ],
+   "aliases": [
+    "32",
+    "IO_IOR5B",
+    "io_ior5b",
+    "J4.8"
+   ]
+  },
+  {
+   "name": "IOR6A",
+   "group": "header",
+   "fpga_pin": 31,
+   "io": "IOR6A",
+   "gowin": "IOR6A/MI",
+   "bank": 1,
+   "net": "IO_IOR6A",
+   "connector": "J4",
+   "conn_pin": 9,
+   "silk": "IOR6A",
+   "default_pull": "up",
+   "direction": "inout",
+   "notes": [
+    "configuration pin MI, used as user I/O"
+   ],
+   "aliases": [
+    "31",
+    "IO_IOR6A",
+    "io_ior6a",
+    "J4.9"
+   ]
+  }
+ ],
+ "geometry": {
+  "width": 25.4,
+  "height": 57.15,
+  "outline": "M0.0 2.54 A2.54 2.54 0 0 1 2.54 0.0 L22.86 0.0 A2.54 2.54 0 0 1 25.4 2.54 L25.4 54.61 L22.86 57.15 L0.0 57.15 L0.0 2.54 Z",
+  "pads": [
+   {
+    "ref": "J1",
+    "pin": 1,
+    "x": 1.27,
+    "y": 35.56,
+    "shape": "rect",
+    "net": null,
+    "label": "AN",
+    "user_pin": null
+   },
+   {
+    "ref": "J1",
+    "pin": 2,
+    "x": 1.27,
+    "y": 38.1,
+    "shape": "circle",
+    "net": "MB_RST",
+    "label": "RST/IOR6H",
+    "user_pin": "RST"
+   },
+   {
+    "ref": "J1",
+    "pin": 3,
+    "x": 1.27,
+    "y": 40.64,
+    "shape": "circle",
+    "net": "MB_CS",
+    "label": "CS/IOR6J",
+    "user_pin": "CS"
+   },
+   {
+    "ref": "J1",
+    "pin": 4,
+    "x": 1.27,
+    "y": 43.18,
+    "shape": "circle",
+    "net": "MB_SCK",
+    "label": "SCK/IOR7A",
+    "user_pin": "SCK"
+   },
+   {
+    "ref": "J1",
+    "pin": 5,
+    "x": 1.27,
+    "y": 45.72,
+    "shape": "circle",
+    "net": "MB_MISO",
+    "label": "MISO/IOR10A",
+    "user_pin": "MISO"
+   },
+   {
+    "ref": "J1",
+    "pin": 6,
+    "x": 1.27,
+    "y": 48.26,
+    "shape": "circle",
+    "net": "MB_MOSI",
+    "label": "MOSI/IOR7B",
+    "user_pin": "MOSI"
+   },
+   {
+    "ref": "J1",
+    "pin": 7,
+    "x": 1.27,
+    "y": 50.8,
+    "shape": "circle",
+    "net": "+3V3",
+    "label": "3V3",
+    "user_pin": null
+   },
+   {
+    "ref": "J1",
+    "pin": 8,
+    "x": 1.27,
+    "y": 53.34,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   },
+   {
+    "ref": "J2",
+    "pin": 1,
+    "x": 24.13,
+    "y": 35.56,
+    "shape": "rect",
+    "net": "MB_PWM",
+    "label": "PWM/IOR6C",
+    "user_pin": "PWM"
+   },
+   {
+    "ref": "J2",
+    "pin": 2,
+    "x": 24.13,
+    "y": 38.1,
+    "shape": "circle",
+    "net": "MB_INT",
+    "label": "INT/IOR6E",
+    "user_pin": "INT"
+   },
+   {
+    "ref": "J2",
+    "pin": 3,
+    "x": 24.13,
+    "y": 40.64,
+    "shape": "circle",
+    "net": "MB_RX",
+    "label": "RX/IOR6I",
+    "user_pin": "RX"
+   },
+   {
+    "ref": "J2",
+    "pin": 4,
+    "x": 24.13,
+    "y": 43.18,
+    "shape": "circle",
+    "net": "MB_TX",
+    "label": "TX/IOR8A",
+    "user_pin": "TX"
+   },
+   {
+    "ref": "J2",
+    "pin": 5,
+    "x": 24.13,
+    "y": 45.72,
+    "shape": "circle",
+    "net": "MB_SCL",
+    "label": "SCL/IOR8B",
+    "user_pin": "SCL"
+   },
+   {
+    "ref": "J2",
+    "pin": 6,
+    "x": 24.13,
+    "y": 48.26,
+    "shape": "circle",
+    "net": "MB_SDA",
+    "label": "SDA/IOR9A",
+    "user_pin": "SDA"
+   },
+   {
+    "ref": "J2",
+    "pin": 7,
+    "x": 24.13,
+    "y": 50.8,
+    "shape": "circle",
+    "net": null,
+    "label": "5V",
+    "user_pin": null
+   },
+   {
+    "ref": "J2",
+    "pin": 8,
+    "x": 24.13,
+    "y": 53.34,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   },
+   {
+    "ref": "J3",
+    "pin": 1,
+    "x": 1.27,
+    "y": 8.89,
+    "shape": "rect",
+    "net": "IO_IOT10B",
+    "label": "IOT10B",
+    "user_pin": "IOT10B"
+   },
+   {
+    "ref": "J3",
+    "pin": 2,
+    "x": 1.27,
+    "y": 11.43,
+    "shape": "circle",
+    "net": "IO_IOR2A",
+    "label": "IOR2A",
+    "user_pin": "IOR2A"
+   },
+   {
+    "ref": "J3",
+    "pin": 3,
+    "x": 1.27,
+    "y": 13.97,
+    "shape": "circle",
+    "net": "IO_IOR2B",
+    "label": "IOR2B",
+    "user_pin": "IOR2B"
+   },
+   {
+    "ref": "J3",
+    "pin": 4,
+    "x": 1.27,
+    "y": 16.51,
+    "shape": "circle",
+    "net": "IO_IOR3A",
+    "label": "IOR3A",
+    "user_pin": "IOR3A"
+   },
+   {
+    "ref": "J3",
+    "pin": 5,
+    "x": 1.27,
+    "y": 19.05,
+    "shape": "circle",
+    "net": "IO_IOR10B",
+    "label": "IOR10B",
+    "user_pin": "IOR10B"
+   },
+   {
+    "ref": "J3",
+    "pin": 6,
+    "x": 1.27,
+    "y": 21.59,
+    "shape": "circle",
+    "net": "IO_IOR6B",
+    "label": "IOR6B",
+    "user_pin": "IOR6B"
+   },
+   {
+    "ref": "J3",
+    "pin": 7,
+    "x": 1.27,
+    "y": 24.13,
+    "shape": "circle",
+    "net": "IO_IOR6D",
+    "label": "IOR6D",
+    "user_pin": "IOR6D"
+   },
+   {
+    "ref": "J3",
+    "pin": 8,
+    "x": 1.27,
+    "y": 26.67,
+    "shape": "circle",
+    "net": "IO_IOR6F",
+    "label": "IOR6F",
+    "user_pin": "IOR6F"
+   },
+   {
+    "ref": "J3",
+    "pin": 9,
+    "x": 1.27,
+    "y": 29.21,
+    "shape": "circle",
+    "net": "IO_IOR6G",
+    "label": "IOR6G",
+    "user_pin": "IOR6G"
+   },
+   {
+    "ref": "J3",
+    "pin": 10,
+    "x": 1.27,
+    "y": 31.75,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   },
+   {
+    "ref": "J4",
+    "pin": 1,
+    "x": 24.13,
+    "y": 8.89,
+    "shape": "rect",
+    "net": "IO_IOT10A",
+    "label": "IOT10A",
+    "user_pin": "IOT10A"
+   },
+   {
+    "ref": "J4",
+    "pin": 2,
+    "x": 24.13,
+    "y": 11.43,
+    "shape": "circle",
+    "net": "IO_IOT15B",
+    "label": "IOT15B",
+    "user_pin": "IOT15B"
+   },
+   {
+    "ref": "J4",
+    "pin": 3,
+    "x": 24.13,
+    "y": 13.97,
+    "shape": "circle",
+    "net": "IO_IOT16A",
+    "label": "IOT16A",
+    "user_pin": "IOT16A"
+   },
+   {
+    "ref": "J4",
+    "pin": 4,
+    "x": 24.13,
+    "y": 16.51,
+    "shape": "circle",
+    "net": "IO_IOT16B",
+    "label": "IOT16B",
+    "user_pin": "IOT16B"
+   },
+   {
+    "ref": "J4",
+    "pin": 5,
+    "x": 24.13,
+    "y": 19.05,
+    "shape": "circle",
+    "net": "IO_IOT17A",
+    "label": "IOT17A",
+    "user_pin": "IOT17A"
+   },
+   {
+    "ref": "J4",
+    "pin": 6,
+    "x": 24.13,
+    "y": 21.59,
+    "shape": "circle",
+    "net": "IO_IOT17B",
+    "label": "IOT17B",
+    "user_pin": "IOT17B"
+   },
+   {
+    "ref": "J4",
+    "pin": 7,
+    "x": 24.13,
+    "y": 24.13,
+    "shape": "circle",
+    "net": "IO_IOR3B",
+    "label": "IOR3B",
+    "user_pin": "IOR3B"
+   },
+   {
+    "ref": "J4",
+    "pin": 8,
+    "x": 24.13,
+    "y": 26.67,
+    "shape": "circle",
+    "net": "IO_IOR5B",
+    "label": "IOR5B",
+    "user_pin": "IOR5B"
+   },
+   {
+    "ref": "J4",
+    "pin": 9,
+    "x": 24.13,
+    "y": 29.21,
+    "shape": "circle",
+    "net": "IO_IOR6A",
+    "label": "IOR6A",
+    "user_pin": "IOR6A"
+   },
+   {
+    "ref": "J4",
+    "pin": 10,
+    "x": 24.13,
+    "y": 31.75,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 1,
+    "x": 7.62,
+    "y": 5.08,
+    "shape": "rect",
+    "net": "TCK",
+    "label": "TCK",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 2,
+    "x": 7.62,
+    "y": 2.54,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 3,
+    "x": 10.16,
+    "y": 5.08,
+    "shape": "circle",
+    "net": "TDI",
+    "label": "TDI",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 4,
+    "x": 10.16,
+    "y": 2.54,
+    "shape": "circle",
+    "net": null,
+    "label": "NC",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 5,
+    "x": 12.7,
+    "y": 5.08,
+    "shape": "circle",
+    "net": "TDO",
+    "label": "TDO",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 6,
+    "x": 12.7,
+    "y": 2.54,
+    "shape": "circle",
+    "net": "+3V3",
+    "label": "VCC",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 7,
+    "x": 15.24,
+    "y": 5.08,
+    "shape": "circle",
+    "net": null,
+    "label": "NC",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 8,
+    "x": 15.24,
+    "y": 2.54,
+    "shape": "circle",
+    "net": null,
+    "label": "NC",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 9,
+    "x": 17.78,
+    "y": 5.08,
+    "shape": "circle",
+    "net": "TMS",
+    "label": "TMS",
+    "user_pin": null
+   },
+   {
+    "ref": "J5",
+    "pin": 10,
+    "x": 17.78,
+    "y": 2.54,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   },
+   {
+    "ref": "J6",
+    "pin": 1,
+    "x": 3.81,
+    "y": 2.54,
+    "shape": "rect",
+    "net": "JTAGSEL_N",
+    "label": "SEL",
+    "user_pin": null
+   },
+   {
+    "ref": "J6",
+    "pin": 2,
+    "x": 3.81,
+    "y": 5.08,
+    "shape": "circle",
+    "net": "GND",
+    "label": "GND",
+    "user_pin": null
+   }
+  ],
+  "parts": [
+   {
+    "ref": "D1",
+    "x": 7.125,
+    "y": 49.775,
+    "w": 0.95,
+    "h": 2.45,
+    "label": "PWR",
+    "description": "PWR: 3.3 V present"
+   },
+   {
+    "ref": "D2",
+    "x": 13.7,
+    "y": 49.575,
+    "w": 1.4,
+    "h": 2.85,
+    "label": "DONE",
+    "description": "DONE: configured, user mode"
+   },
+   {
+    "ref": "D3",
+    "x": 10.3,
+    "y": 49.575,
+    "w": 1.4,
+    "h": 2.85,
+    "label": "RLD",
+    "description": "RLD: lit while DONE is low (loading / reload / no valid bitstream)"
+   },
+   {
+    "ref": "D4",
+    "x": 17.325,
+    "y": 49.775,
+    "w": 0.95,
+    "h": 2.45,
+    "label": "RST",
+    "description": "RST: lit while RESET is pressed"
+   },
+   {
+    "ref": "SW1",
+    "x": 11.7,
+    "y": 34.85,
+    "w": 2.0,
+    "h": 5.5,
+    "label": "RESET",
+    "description": "RESET: user logic reset, active low"
+   },
+   {
+    "ref": "SW2",
+    "x": 21.6,
+    "y": 1.25,
+    "w": 2.0,
+    "h": 5.5,
+    "label": "RELOAD",
+    "description": "RELOAD: pulses RECONFIG_N, reloads the bitstream from flash"
+   },
+   {
+    "ref": "U1",
+    "x": 9.35,
+    "y": 16.97,
+    "w": 6.7,
+    "h": 6.7,
+    "label": "GW1NZ-LV1",
+    "description": "FPGA. JTAGSEL_N: internal pull-up, J6 pulls it low"
+   },
+   {
+    "ref": "U2",
+    "x": 10.9,
+    "y": 27.95,
+    "w": 3.6,
+    "h": 2.5,
+    "label": "1.2 V",
+    "description": "1.2 V core LDO, soft-start 750 us typ (VCC ramp 0.6..6 mV/us required)"
+   },
+   {
+    "ref": "X1",
+    "x": 14.7,
+    "y": 10.525,
+    "w": 3.4,
+    "h": 2.75,
+    "label": "24.576 MHz",
+    "description": "24.576 MHz = 512 x 48 kHz (audio TDM/I2S/PDM clocks), to GCLKT_2/PLL input"
+   }
+  ],
+  "pin_xy": {
+   "CLK": [
+    16.4,
+    11.9
+   ],
+   "RESET": [
+    12.7,
+    37.6
+   ]
+  }
+ }
+}

@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "mikroBUS_gw1nz")(type "KiCad")(uri "${KIPRJMOD}/lib/mikroBUS_gw1nz.kicad_sym")(options "")(descr "Project symbols: GW1NZ FPGA, TPS7A2012 LDO"))
+)

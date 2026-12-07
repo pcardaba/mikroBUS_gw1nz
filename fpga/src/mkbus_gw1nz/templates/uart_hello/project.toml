@@ -1,0 +1,18 @@
+# mkbus_gw1nz project file.  Board pins: `mkbus_gw1nz pins`.
+[project]
+name = "uart_hello"
+top = "top"
+sources = ["rtl/*.v"]
+# exclude = ["rtl/old_*.v"]     # files left out of sources / testbench (globs or folders)
+testbench = ["sim/tb.v"]
+tb_top = "tb"
+
+
+[program]
+cable = "auto"                    # JTAG adapter: auto-detect, or an openFPGALoader cable name (mkbus_gw1nz cables)
+
+[pins]
+clk   = "CLK"
+rst_n = "RESET"
+tx    = "TX"                              # mikroBUS J2.4: FPGA output
+rx    = { pin = "RX", hysteresis = "high" }   # mikroBUS J2.3: FPGA input, Schmitt trigger

@@ -1,0 +1,164 @@
+Note:Core Timing Report
+
+1. Timing Messages
+<Tool Version>: V1.9.11.03 Education
+<Part Number>: GW1NZ-LV1QN48C6/I5
+<Device>: GW1NZ-1
+
+
+2. Timing Summaries
+2.1 STA Tool Run Summary
+<Setup Delay Model>:Slow 1.14V 85C C6/I5
+<Hold Delay Model>:Fast 1.26V 0C C6/I5
+<Numbers of Paths Analyzed>:29
+<Numbers of Endpoints Analyzed>:16
+<Numbers of Falling Endpoints>:0
+<Numbers of Setup Violated Endpoints>:1
+<Numbers of Hold Violated Endpoints>:0
+
+2.2 Clock Summary
+  NO.          Clock Name          Type   Period   Frequency   Rise     Fall    Source   Master      Objects     
+ ===== ========================== ====== ======== =========== ======= ======== ======== ======== =============== 
+  1     clk                        Base   40.690   24.576MHz   0.000   20.345                     clk            
+  2     u_osc/OSCOUT.default_clk   Base   40.000   25.000MHz   0.000   20.000                     u_osc/OSCOUT   
+
+2.3 Max Frequency Summary
+  NO.          Clock Name          Constraint    Actual Fmax    Level   Entity  
+ ===== ========================== ============= ============== ======= ======== 
+  1     clk                        24.576(MHz)   21.957(MHz)    2       TOP     
+  2     u_osc/OSCOUT.default_clk   25.000(MHz)   281.631(MHz)   3       TOP     
+
+2.4 Total Negative Slack Summary
+         Clock Name          Analysis Type   EndPoints TNS   Number of EndPoints  
+ ========================== =============== =============== ===================== 
+  clk                        setup           -4.854          1                    
+  clk                        hold            0.000           0                    
+  u_osc/OSCOUT.default_clk   setup           0.000           0                    
+  u_osc/OSCOUT.default_clk   hold            0.000           0                    
+
+
+3. Timing Details
+3.1 Path Slacks Table
+3.1.1 Setup Paths Table
+<Report Command>:report_timing -setup -max_paths 25 -max_common_paths 1
+  Path Number   Path Slack   From Node      To Node              From Clock                      To Clock             Relation   Clock Skew   Data Delay  
+ ============= ============ ============ ============= ============================== ============================== ========== ============ ============ 
+  1             -4.854       dout_s2/Q    dout_obuf/O   clk:[R]                        clk:[R]                        40.690     2.356        4.188       
+  2             35.292       din_ibuf/I   d_0_s0/D      clk:[R]                        clk:[R]                        40.690     -2.356       7.314       
+  3             36.449       c_0_s0/Q     c_7_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        3.111       
+  4             36.512       c_0_s0/Q     c_6_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        3.048       
+  5             36.575       c_0_s0/Q     c_5_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        2.985       
+  6             36.637       c_0_s0/Q     c_4_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        2.923       
+  7             36.700       c_0_s0/Q     c_3_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        2.860       
+  8             36.763       c_0_s0/Q     c_2_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        2.797       
+  9             37.216       c_0_s0/Q     c_1_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        2.344       
+  10            37.520       d_3_s0/Q     dout_s2/D     clk:[R]                        clk:[R]                        40.690     0.000        2.730       
+  11            37.987       d_1_s0/Q     d_2_s0/D      clk:[R]                        clk:[R]                        40.690     0.000        2.263       
+  12            38.358       c_0_s0/Q     c_0_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   40.000     0.000        1.202       
+  13            38.598       d_0_s0/Q     d_1_s0/D      clk:[R]                        clk:[R]                        40.690     0.000        1.652       
+  14            38.598       d_2_s0/Q     d_3_s0/D      clk:[R]                        clk:[R]                        40.690     0.000        1.652       
+
+3.1.2 Hold Paths Table
+<Report Command>:report_timing -hold -max_paths 25 -max_common_paths 1
+  Path Number   Path Slack   From Node      To Node              From Clock                      To Clock             Relation   Clock Skew   Data Delay  
+ ============= ============ ============ ============= ============================== ============================== ========== ============ ============ 
+  1             0.778        c_0_s0/Q     c_0_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        0.778       
+  2             0.801        c_2_s0/Q     c_2_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        0.801       
+  3             0.801        c_6_s0/Q     c_6_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        0.801       
+  4             0.937        c_1_s0/Q     c_1_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        0.937       
+  5             1.030        d_0_s0/Q     d_1_s0/D      clk:[R]                        clk:[R]                        0.000      0.000        1.030       
+  6             1.030        d_2_s0/Q     d_3_s0/D      clk:[R]                        clk:[R]                        0.000      0.000        1.030       
+  7             1.054        c_5_s0/Q     c_5_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        1.054       
+  8             1.060        c_3_s0/Q     c_3_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        1.060       
+  9             1.060        c_4_s0/Q     c_4_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        1.060       
+  10            1.063        c_7_s0/Q     c_7_s0/D      u_osc/OSCOUT.default_clk:[R]   u_osc/OSCOUT.default_clk:[R]   0.000      0.000        1.063       
+  11            1.372        d_1_s0/Q     d_2_s0/D      clk:[R]                        clk:[R]                        0.000      0.000        1.372       
+  12            1.912        d_3_s0/Q     dout_s2/D     clk:[R]                        clk:[R]                        0.000      0.000        1.912       
+  13            4.797        din_ibuf/I   d_0_s0/D      clk:[R]                        clk:[R]                        0.000      -1.595       6.392       
+  14            43.145       dout_s2/Q    dout_obuf/O   clk:[R]                        clk:[R]                        0.000      1.595        2.550       
+
+3.3 Timing Report By Analysis Type
+3.3.1 Setup Analysis Report
+Report Command:report_timing -setup -max_paths 25 -max_common_paths 1
+						Path1						
+Path Summary:
+Slack             : -4.854
+Data Arrival Time : 6.544
+Data Required Time: 1.690
+From              : dout_s2
+To                : dout_obuf
+Launch Clk        : clk:[R]
+Latch Clk         : clk:[R]
+
+Data Arrival Path:
+   AT     DELAY   TYPE   RF   FANOUT     LOC               NODE           
+ ======= ======= ====== ==== ======== ========== ======================== 
+  0.000   0.000                                   active clock edge time  
+  0.000   0.000                                   clk                     
+  0.000   0.000   tCL    RR   1        IOR5[A]    clk_ibuf/I              
+  2.088   2.088   tINS   RR   5        IOR5[A]    clk_ibuf/O              
+  2.356   0.268   tNET   RR   1        IOT16[A]   dout_s2/CLK             
+  2.860   0.504   tC2Q   RF   1        IOT16[A]   dout_s2/Q               
+  2.860   0.000   tNET   FF   1        IOT16[A]   dout_obuf/I             
+  6.544   3.684   tINS   FF   1        IOT16[A]   dout_obuf/O             
+
+Data Required Path:
+    AT      DELAY    TYPE   RF   FANOUT     LOC               NODE           
+ ======== ========= ====== ==== ======== ========== ======================== 
+  40.690   40.690                                    active clock edge time  
+  40.690   0.000                                     clk                     
+  1.690    -39.000   tOut                 IOT16[A]   dout_obuf               
+
+Path Statistics:
+Clock Skew: -2.356
+Setup Relationship: 40.690
+Logic Level: 2
+Arrival Clock Path delay: (cell: 2.088 88.612%, 
+                     route: 0.268 11.388%)
+Arrival Data Path Delay: (cell: 3.684 87.962%, 
+                    route: 0.000 0.000%, 
+                    tC2Q: 0.504 12.038%)
+Required Clock Path Delay: (cell: 0.000 0.000%, 
+                     route: 0.000 0.000%)
+
+						Path2						
+Path Summary:
+Slack             : 35.292
+Data Arrival Time : 7.314
+Data Required Time: 42.606
+From              : din_ibuf
+To                : d_0_s0
+Launch Clk        : clk:[R]
+Latch Clk         : clk:[R]
+
+Data Arrival Path:
+   AT     DELAY   TYPE   RF   FANOUT     LOC               NODE           
+ ======= ======= ====== ==== ======== ========== ======================== 
+  0.000   0.000                                   active clock edge time  
+  0.000   0.000                                   clk                     
+  5.000   5.000   tIn    RF   1        IOT15[B]   din_ibuf/I              
+  7.314   2.314   tINS   FF   1        IOT15[B]   din_ibuf/O              
+  7.314   0.000   tNET   FF   1        IOT15[B]   d_0_s0/D                
+
+Data Required Path:
+    AT     DELAY    TYPE   RF   FANOUT     LOC               NODE           
+ ======== ======== ====== ==== ======== ========== ======================== 
+  40.690   40.690                                   active clock edge time  
+  40.690   0.000                                    clk                     
+  40.690   0.000    tCL    RR   1        IOR5[A]    clk_ibuf/I              
+  42.778   2.088    tINS   RR   5        IOR5[A]    clk_ibuf/O              
+  43.046   0.268    tNET   RR   1        IOT15[B]   d_0_s0/CLK              
+  42.606   -0.440   tSu         1        IOT15[B]   d_0_s0                  
+
+Path Statistics:
+Clock Skew: 2.356
+Setup Relationship: 40.690
+Logic Level: 2
+Arrival Clock Path delay: (cell: 0.000 0.000%, 
+                     route: 0.000 0.000%)
+Arrival Data Path Delay: (cell: 2.314 31.638%, 
+                    route: 0.000 0.000%, 
+                    tC2Q: 5.000 68.362%)
+Required Clock Path Delay: (cell: 2.088 88.612%, 
+                     route: 0.268 11.388%)
+3.3.2 Hold Analysis Report

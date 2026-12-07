@@ -1,0 +1,54 @@
+# FPGA tools (fpga/): install, unit tests and build of every template, on Linux and Windows.
+# "Run workflow" by hand with full = true to also test the OSS CAD Suite (programmer, simulator).
+name: fpga
+
+on:
+  push:
+    paths: ["fpga/**", "tools/design.py", "tools/gen_cst.py", "hw/*.cst", ".github/workflows/fpga.yml"]
+  pull_request:
+    paths: ["fpga/**", "tools/design.py", "tools/gen_cst.py", "hw/*.cst", ".github/workflows/fpga.yml"]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Also install and test the OSS CAD Suite (large download)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  selftest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.13"]          # oldest supported, Debian 13
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Board pin data is up to date with tools/design.py
+        if: runner.os == 'Linux'
+        run: python tools/gen_cst.py && git diff --exit-code hw fpga/src/mkbus_gw1nz/board
+      - name: Install (core tools)
+        run: python fpga/install.py ${{ inputs.full && '--full' || '' }}
+      - name: Unit tests
+        run: |
+          PY=fpga/.venv/bin/python; [ -x "$PY" ] || PY=fpga/.venv/Scripts/python.exe
+          "$PY" -m unittest discover -s fpga/tests -v
+      - name: Build every template
+        run: |
+          PY=fpga/.venv/bin/python; [ -x "$PY" ] || PY=fpga/.venv/Scripts/python.exe
+          "$PY" -m mkbus_gw1nz doctor || true
+          "$PY" -m mkbus_gw1nz selftest
+      - name: Build every template with the core tools (when the OSS CAD Suite is installed)
+        if: inputs.full
+        run: |
+          PY=fpga/.venv/bin/python; [ -x "$PY" ] || PY=fpga/.venv/Scripts/python.exe
+          "$PY" -m mkbus_gw1nz --toolchain yowasp selftest

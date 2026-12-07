@@ -1,0 +1,20 @@
+# mkbus_gw1nz project file.  Board pins: `mkbus_gw1nz pins`.
+[project]
+name = "i2s_tone"
+top = "top"
+sources = ["rtl/*.v"]
+# exclude = ["rtl/old_*.v"]     # files left out of sources / testbench (globs or folders)
+testbench = ["sim/tb.v"]
+tb_top = "tb"
+
+
+[program]
+cable = "auto"                    # JTAG adapter: auto-detect, or an openFPGALoader cable name (mkbus_gw1nz cables)
+
+[pins]
+clk   = "CLK"
+rst_n = "RESET"
+mclk  = { pin = "J4.2", drive = 8 }      # IOT15B
+bclk  = { pin = "J4.3", drive = 8 }      # IOT16A
+lrclk = "J4.4"                           # IOT16B
+sdata = "J4.5"                           # IOT17A

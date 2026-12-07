@@ -1,0 +1,20 @@
+# mkbus_gw1nz project file.  Board pins: `mkbus_gw1nz pins`.
+[project]
+name = "blinky"
+top = "top"                      # top-level module
+sources = ["rtl/*.v"]            # Verilog / SystemVerilog sources (globs allowed)
+# exclude = ["rtl/old_*.v"]     # files left out of sources / testbench (globs or folders)
+testbench = ["sim/tb.v"]
+tb_top = "tb"
+
+
+[program]
+cable = "auto"                    # JTAG adapter: auto-detect, or an openFPGALoader cable name (mkbus_gw1nz cables)
+
+# top-level port = board pin, or { pin = ..., <I/O options> }.
+# Options: pull = up|down|none|keeper, drive = 4|8|12|16|24 (mA), slew = fast|slow,
+#          open_drain = true|false, hysteresis = none|l2h|h2l|high.   All pins are LVCMOS33.
+[pins]
+clk   = "CLK"                    # 24.576 MHz oscillator
+rst_n = "RESET"                  # RESET button, active low
+led   = { pin = "IOT10A", drive = 8 }   # J4.1

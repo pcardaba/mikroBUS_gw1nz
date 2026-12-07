@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mkbus-token" content="__TOKEN__">
+<title>mkbus_gw1nz cockpit</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand">mkbus_gw1nz <span class="sub">GW1NZ-LV1 FPGA board cockpit</span></div>
+  <div id="projbar"></div>
+  <a id="flowpill" href="#" data-goto="setup" title="Tools that build the design (change them on the Setup page)"></a>
+  <a id="srcstat" href="#" data-goto="project" title="Source check (click for details)"></a>
+  <div class="actions">
+    <button id="qbuild" class="primary" title="Synthesis, place and route, bitstream">Build</button>
+    <button id="qprog" title="Load the bitstream into the FPGA (SRAM)">Program</button>
+    <button id="quit" class="ghost" title="Stop the cockpit server">Quit</button>
+  </div>
+</header>
+<nav id="tabs">
+  <button data-tab="project">Project</button>
+  <button data-tab="pins">Pins</button>
+  <button data-tab="constraints" title="Timing constraints: clocks, I/O delays (SDC file)">Constraints</button>
+  <button data-tab="build">Build</button>
+  <button data-tab="timing" title="Timing results of the last build: clocks, critical paths, clock domain crossings">Timing</button>
+  <button data-tab="schematic">Schematic</button>
+  <button data-tab="chip">Chip map</button>
+  <button data-tab="blocks">Blocks</button>
+  <button data-tab="memory">Memory</button>
+  <button data-tab="ip" hidden title="Gowin's soft IP cores (FIFO, ...), with the Gowin flow">IP cores</button>
+  <button data-tab="sim">Simulate</button>
+  <button data-tab="program">Program</button>
+  <button data-tab="setup">Setup</button>
+</nav>
+<main id="view"></main>
+<section id="console">
+  <div class="conbar">
+    <span id="jobstatus">idle</span>
+    <button id="jobstop" class="small danger" hidden title="Stop the running tool (e.g. a simulation that never finishes)">Stop</button>
+    <span class="spacer"></span>
+    <button id="conclear" class="ghost small">Clear</button>
+    <button id="contoggle" class="ghost small">Hide</button>
+  </div>
+  <pre id="conlog"></pre>
+</section>
+<div id="modal" hidden></div>
+<script src="/app.js"></script>
+<script src="/views.js"></script>
+<script src="/blocks.js"></script>
+<script src="/constraints.js"></script>
+<script src="/timing.js"></script>
+<script src="/ipcores.js"></script>
+</body>
+</html>

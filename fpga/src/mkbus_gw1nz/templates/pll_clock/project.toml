@@ -1,0 +1,19 @@
+# mkbus_gw1nz project file.  Board pins: `mkbus_gw1nz pins`.
+[project]
+name = "pll_clock"
+top = "top"
+sources = ["rtl/*.v"]
+# exclude = ["rtl/old_*.v"]     # files left out of sources / testbench (globs or folders)
+testbench = ["sim/tb.v"]         # needs Gowin's simulation library for the rPLL (else: SKIPPED)
+tb_top = "tb"
+
+
+[program]
+cable = "auto"                    # JTAG adapter: auto-detect, or an openFPGALoader cable name (mkbus_gw1nz cables)
+
+[pins]
+clk    = "CLK"
+rst_n  = "RESET"
+led    = "J4.1"                  # IOT10A
+locked = "J4.2"                  # IOT15B
+div8   = { pin = "J4.3", drive = 12 }   # IOT16A
