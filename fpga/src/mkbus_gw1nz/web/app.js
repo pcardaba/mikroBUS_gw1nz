@@ -180,6 +180,7 @@ async function loadDraft() {
   try {
     const res = await api("/api/pins/check", { pins: S.project.pins });
     for (const a of res.assignments) S.draft[a.bit] = { pin: a.pin, opts: a.options || {} };
+    for (const t of res.ties || []) S.draft[t.bit] = { tie: t.value };
     S.check = res;
   } catch (e) { toast(e.message, "e"); }
   validate();
@@ -188,7 +189,8 @@ async function loadDraft() {
 function draftPins() {
   const out = {};
   for (const [bit, a] of Object.entries(S.draft)) {
-    out[bit] = Object.keys(a.opts).length ? Object.assign({ pin: a.pin }, a.opts) : a.pin;
+    if (a.tie !== undefined) out[bit] = { tie: a.tie };        // input without a pin, fixed at 0 or 1
+    else out[bit] = Object.keys(a.opts).length ? Object.assign({ pin: a.pin }, a.opts) : a.pin;
   }
   return out;
 }
@@ -423,7 +425,7 @@ async function loadTemplates() {
 
 // ---------------- pins
 function userPin(name) { return S.board.pins.find((p) => p.name === name); }
-function bitOfPin() { const m = {}; for (const [b, a] of Object.entries(S.draft)) m[a.pin] = b; return m; }
+function bitOfPin() { const m = {}; for (const [b, a] of Object.entries(S.draft)) if (a.pin) m[a.pin] = b; return m; }
 function dirOf(bit) { return (S.bits && S.bits[bit]) || "none"; }
 
 function boardSVG() {
@@ -597,7 +599,7 @@ function renderPinsSide() {
       body = `<div class="row"><span>Port</span> <b class="mono">${esc(bit)}</b> <span class="pill ${({ input: "in", output: "out", inout: "inout" })[dirOf(bit)] || ""}">${esc(dirOf(bit) === "none" ? "direction unknown" : dirOf(bit))}</span>
         <span class="spacer"></span><button class="small danger" data-unassign="${esc(bit)}">Unassign</button></div>${optControls(bit)}`;
     } else {
-      const free = S.bits ? Object.keys(S.bits).filter((b) => !S.draft[b]) : [];
+      const free = S.bits ? Object.keys(S.bits).filter((b) => !S.draft[b] || S.draft[b].tie !== undefined) : [];
       const choice = S.bits
         ? `<select id="as_bit">${free.map((b) => `<option>${esc(b)}</option>`).join("")}</select>`
         : `<input type="text" id="as_bit" placeholder="port name, e.g. led or data[0]">`;
@@ -616,17 +618,25 @@ function renderPinsSide() {
   const rows = [];
   const names = S.bits ? Object.keys(S.bits) : [];
   for (const b of Object.keys(S.draft)) if (!names.includes(b)) names.push(b);
-  const pinOpts = (cur) => ['<option value="">—</option>'].concat(S.board.pins.map((p) => {
-    const by = used[p.name];
-    return `<option value="${esc(p.name)}"${p.name === cur ? " selected" : ""}${by && p.name !== cur ? " disabled" : ""}>${esc(p.name)}${p.connector ? " (" + p.connector + "." + p.conn_pin + ")" : ""}${by && p.name !== cur ? " — " + esc(by) : ""}</option>`;
-  })).join("");
+  // no pin: an output (inout) is not connected (the build removes it); an input needs a pin or a fixed value
+  const pinOpts = (cur, d) => {
+    const input = !["output", "inout"].includes(d);
+    const none = input ? "—" : "— not connected";
+    const ties = input ? [0, 1].map((v) => `<option value="tie${v}"${cur === "tie" + v ? " selected" : ""}>tie ${v} (fixed logic ${v}, no pin)</option>`) : [];
+    return [`<option value="">${none}</option>`].concat(ties, S.board.pins.map((p) => {
+      const by = used[p.name];
+      return `<option value="${esc(p.name)}"${p.name === cur ? " selected" : ""}${by && p.name !== cur ? " disabled" : ""}>${esc(p.name)}${p.connector ? " (" + p.connector + "." + p.conn_pin + ")" : ""}${by && p.name !== cur ? " — " + esc(by) : ""}</option>`;
+    })).join("");
+  };
   for (const b of names) {
     const a = S.draft[b], d = S.bits ? (S.bits[b] || "missing") : "?";
-    const opts = a ? Object.entries(a.opts).map(([k, v]) => `${k}=${v}`).join(" ") : "";
-    const cls = d === "missing" ? "warn" : !a ? "bad" : "";
-    rows.push(`<tr class="click${a && S.sel === a.pin ? " sel" : ""}" data-selbit="${esc(b)}"><td class="mono ${cls}">${esc(b)}</td>
+    const tied = a && a.tie !== undefined;
+    const opts = tied ? `tie = ${a.tie}` : a ? Object.entries(a.opts).map(([k, v]) => `${k}=${v}`).join(" ") : (d === "output" || d === "inout") ? "not connected" : "";
+    const cls = d === "missing" ? "warn" : !a ? (d === "output" || d === "inout" ? "muted" : "bad") : "";
+    const cur = tied ? "tie" + a.tie : a ? a.pin : "";
+    rows.push(`<tr class="click${a && a.pin && S.sel === a.pin ? " sel" : ""}" data-selbit="${esc(b)}"><td class="mono ${cls}">${esc(b)}</td>
       <td>${d === "missing" ? '<span class="warn small">not in design</span>' : `<span class="small muted">${esc(d)}</span>`}</td>
-      <td><select data-pinfor="${esc(b)}">${pinOpts(a ? a.pin : "")}</select></td><td class="small mono">${esc(opts)}</td></tr>`);
+      <td><select data-pinfor="${esc(b)}">${pinOpts(cur, d)}</select></td><td class="small mono${a ? "" : " muted"}">${esc(opts)}</td></tr>`);
   }
   const portsMsg = S.bitsError ? `<div class="msg e">${esc(S.bitsError)}</div>`
     : S.bits === null ? '<p class="muted small">Reading the ports of the design…</p>' : "";
@@ -1053,7 +1063,7 @@ document.addEventListener("click", async (ev) => {
   const un = t.closest("[data-unassign]");
   if (un) { delete S.draft[un.dataset.unassign]; changed(); return; }
   const sb = t.closest("[data-selbit]");
-  if (sb && !t.closest("select")) { const a = S.draft[sb.dataset.selbit]; if (a) { S.sel = a.pin; renderPinsSide(); } return; }
+  if (sb && !t.closest("select")) { const a = S.draft[sb.dataset.selbit]; if (a && a.pin) { S.sel = a.pin; renderPinsSide(); } return; }
   if (t.id === "pins_save") { try { await savePins(); } catch (e) { /* toast shown */ } return; }
   if (t.id === "pins_revert") { await loadDraft(); render(); return; }
   if (t.id === "reload_ports") { S.bits = null; S.bitsError = ""; renderPinsSide(); loadPorts(); return; }
@@ -1115,6 +1125,7 @@ document.addEventListener("change", async (ev) => {
   if (t.dataset.pinfor) {
     const bit = t.dataset.pinfor;
     if (!t.value) delete S.draft[bit];
+    else if (t.value === "tie0" || t.value === "tie1") S.draft[bit] = { tie: Number(t.value.slice(3)) };
     else {
       for (const [b, a] of Object.entries(S.draft)) if (a.pin === t.value && b !== bit) delete S.draft[b];
       S.draft[bit] = { pin: t.value, opts: (S.draft[bit] && S.draft[bit].opts) || {} };

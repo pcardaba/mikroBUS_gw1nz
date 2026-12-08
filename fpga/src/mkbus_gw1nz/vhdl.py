@@ -37,16 +37,17 @@ def _port_clause(body: str) -> str | None:
     return body[m.end():i - 1] if depth == 0 else None
 
 
-def ports(text: str, entity: str) -> dict | None:
-    """{port bit: direction} of an entity, like constraints.port_bits(); None when it cannot be read
-    (entity not in this text, or vector bounds that are not plain numbers)."""
+def port_ranges(text: str, entity: str) -> list[tuple] | None:
+    """[(port, direction, (left, right) or None for a scalar)] of an entity in declaration order, like
+    constraints.port_ranges(); None when it cannot be read (entity not in this text, or vector bounds that
+    are not plain numbers)."""
     for m in _ENTITY.finditer(_clean(text)):
         if m[1].lower() != entity.lower():
             continue
         clause = _port_clause(m[2])
         if clause is None:
-            return {}                                     # an entity without ports
-        out = {}
+            return []                                     # an entity without ports
+        out = []
         for decl in clause.split(";"):
             if not decl.strip():
                 continue
@@ -56,19 +57,31 @@ def ports(text: str, entity: str) -> dict | None:
                 return None
             direction = _DIR[(d[2] or "in").lower()]
             names = [n.strip() for n in d[1].split(",") if n.strip()]
-            if d[4] is None:
-                for n in names:
-                    out[n] = direction
-                continue
-            r = re.fullmatch(r"\s*(\d+)\s+(downto|to)\s+(\d+)\s*", d[5], re.I)
-            if not r:
-                return None                               # generic-dependent range
-            a, b = int(r[1]), int(r[3])
-            for n in names:
-                for i in range(min(a, b), max(a, b) + 1):
-                    out["%s[%d]" % (n, i)] = direction
+            rng = None
+            if d[4] is not None:
+                r = re.fullmatch(r"\s*(\d+)\s+(downto|to)\s+(\d+)\s*", d[5], re.I)
+                if not r:
+                    return None                           # generic-dependent range
+                rng = (int(r[1]), int(r[3]))
+            out += [(n, direction, rng) for n in names]
         return out
     return None
+
+
+def ports(text: str, entity: str) -> dict | None:
+    """{port bit: direction} of an entity, like constraints.port_bits(); None when it cannot be read
+    (entity not in this text, or vector bounds that are not plain numbers)."""
+    decls = port_ranges(text, entity)
+    if decls is None:
+        return None
+    out = {}
+    for name, direction, rng in decls:
+        if rng is None:
+            out[name] = direction
+        else:
+            for i in range(min(rng), max(rng) + 1):
+                out["%s[%d]" % (name, i)] = direction
+    return out
 
 
 def find_entity(files: list[Path], entity: str) -> Path | None:

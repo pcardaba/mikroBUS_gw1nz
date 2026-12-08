@@ -322,6 +322,9 @@ class App:
             key = a.bus if a.bus else a.bit
             if key not in out:
                 out[key] = "%s %s" % (a.pin.where, a.pin.io) if a.pin.connector else "%s (%s)" % (a.pin.where, a.pin.io)
+        for t in res.ties:
+            if not t.bus:
+                out[t.bit] = "no pin: input fixed at logic %d" % t.value
         return out
 
     # -- Gowin IP cores --------------------------------------------------------------------------
@@ -522,6 +525,7 @@ class App:
             return dict(errors=res.errors, warnings=res.warnings,
                         assignments=[dict(bit=a.bit, pin=a.pin.name, options=a.options, direction=a.direction)
                                      for a in res.assignments],
+                        ties=[dict(bit=t.bit, value=t.value) for t in res.ties], unconnected=res.unconnected,
                         cst=constraints.cst_text(self.board, res) if not res.errors else "")
         if path == "/api/run" and method == "POST":
             return self.run_action(body["action"], body).view(0)

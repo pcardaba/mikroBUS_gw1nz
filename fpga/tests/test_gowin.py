@@ -113,6 +113,17 @@ class SdcTest(unittest.TestCase):
         an = timing.analyse("create_clock -period 40.69 [get_ports {clk}]", None, ("clk", 24.576), flow="gowin")
         self.assertEqual(an.gowin_sdc().count("create_clock"), 1)
 
+    def test_generated_top_level_prefix(self):
+        # ports without a pin: Gowin builds a generated top level, the design is its instance mkbus_user_top
+        sdc = self.SDC + "set_input_delay -clock [get_clocks {u_pll/u_pll/CLKOUT.default_gen_clk}] 1 [get_ports {data[0]}]\n"
+        an = timing.analyse(sdc, timing.Design(NET, "top"), ("clk", 24.576), flow="gowin", prefix=constraints.WRAP_INST + "/")
+        text = an.gowin_sdc("t").splitlines()
+        self.assertEqual(text[1], "create_clock -name sys -period 10 [get_ports {clk}]")                 # ports: same names
+        self.assertEqual(text[5], "set_false_path -from [get_clocks {sys}] -to [get_pins {mkbus_user_top/foo_s0/D}]")
+        self.assertEqual(text[7], "create_clock -name inner -period 5 [get_nets {mkbus_user_top/clk_d}]")
+        self.assertEqual(text[8], "set_input_delay -clock [get_clocks {mkbus_user_top/u_pll/u_pll/CLKOUT.default_gen_clk}] 1 "
+                                  "[get_ports {data[0]}]")                                              # a clock Gowin derives
+
     def test_unknown_clock_is_a_warning_for_gowin(self):
         sdc = "set_input_delay -clock [get_clocks {u_pll/u_pll/CLKOUT.default_gen_clk}] 1 [get_ports {data[0]}]"
         self.assertEqual(len(timing.analyse(sdc, timing.Design(NET, "top"), flow="oss").errors), 1)
@@ -194,6 +205,12 @@ class ProjectTest(unittest.TestCase):
         bits = {"leds[0]": "output", "leds[1]": "output"}
         res = constraints.check(Board(), {"leds": ["J4.1", "J4.2"], "leds[0]": "J4.3"}, bits)
         self.assertEqual(len([e for e in res.errors if "two board pins" in e]), 1)
+
+    def test_vhdl_port_ranges(self):
+        text = "entity top is port (clk : in std_logic; d : out std_logic_vector(0 to 3); q : out std_logic_vector(7 downto 4)); end;"
+        self.assertEqual(vhdl.port_ranges(text, "top"), [("clk", "input", None), ("d", "output", (0, 3)), ("q", "output", (7, 4))])
+        self.assertEqual(vhdl.ports(text, "top")["d[3]"], "output")
+        self.assertIsNone(vhdl.port_ranges("entity top is port (d : out std_logic_vector(N-1 downto 0)); end;", "top"))
 
     def test_live_check_with_vhdl(self):
         (self.root / "rtl" / "sub.vhd").write_text("entity sub is port (a : in bit); end;")
@@ -495,6 +512,29 @@ class FakeToolsTest(unittest.TestCase):
         self.assertEqual(flow.last_result(p)["flow"], "oss")
         self.assertEqual(timing_report.load(p, Board())["flow"], "oss")
 
+    def test_build_with_ports_without_a_pin(self):
+        # rst_n tied, led left out: a generated top level instantiates the design (the stand-in reports the pins)
+        p = self.project()
+        p = project.save(p.root, dict(p.raw, pins={"clk": "CLK", "rst_n": {"tie": 1}}))
+        lines = []
+        self.assertTrue(flow.build(p, Board(), self.tc(), log=lines.append).ok)
+        log = "\n".join(lines)
+        self.assertIn("led without a pin: not connected", log)
+        self.assertIn("rst_n        input  -> tied to 1", log)
+        work = p.build_dir / "gowin"
+        wrapper = (work / "mkbus_wrapper.v").read_text()
+        self.assertIn("top mkbus_user_top (", wrapper)
+        self.assertIn(".rst_n(1'b1),", wrapper)
+        self.assertIn(".led()", wrapper)
+        tcl = (work / "build.tcl").read_text()
+        self.assertIn("set_option -top_module {mkbus_wrapper}", tcl)
+        self.assertIn("mkbus_wrapper.v}", tcl)
+        self.assertNotIn("rst_n", (work / "blinky.cst").read_text())
+        p = project.save(p.root, dict(p.raw, pins={"clk": "CLK", "rst_n": "RESET", "led": "J4.1"}))   # back to all pins
+        self.assertTrue(flow.build(p, Board(), self.tc(), log=lambda l: None).ok)
+        self.assertFalse((work / "mkbus_wrapper.v").exists())
+        self.assertIn("set_option -top_module {top}", (work / "build.tcl").read_text())
+
     def test_crossings_when_yosys_cannot_read_the_design(self):
         # VHDL (or anything Yosys does not read): the build is Gowin's and succeeds; the check says why it is missing
         p = self.project()
@@ -523,7 +563,7 @@ class FakeToolsTest(unittest.TestCase):
             flow.build(with_option(8), Board(), self.tc(), log=lambda l: None)
         self.assertIn("without a pin", str(cm.exception))
         self.assertFalse(p.bitstream.exists())
-        raw = dict(p.raw, pins={k: v for k, v in p.pins.items() if k != "led"})          # caught before Gowin runs
+        raw = dict(p.raw, pins={k: v for k, v in p.pins.items() if k != "rst_n"})        # caught before Gowin runs
         p2 = project.save(p.root, raw)
         with self.assertRaises(flow.FlowError) as cm:
             flow.build(p2, Board(), self.tc(), log=lambda l: None)

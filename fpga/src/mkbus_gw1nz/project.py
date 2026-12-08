@@ -257,7 +257,8 @@ def load(path: Path | str = ".") -> Project:
 _HEADER = """# mkbus_gw1nz project file.  Board pins: `mkbus_gw1nz pins`.
 # Written by the mkbus_gw1nz cockpit: comments other than these are not kept.
 """
-_PINS_HELP = """# top-level port = board pin, or { pin = ..., <I/O options> }.
+_PINS_HELP = """# top-level port = board pin, or { pin = ..., <I/O options> }, or { tie = 0 } / { tie = 1 } (input
+# without a pin, fixed at that value).  An output left out is not connected (removed by the build).
 # Options: pull = up|down|none|keeper, drive = 4|8|12|16|24 (mA), slew = fast|slow,
 #          open_drain = true|false, hysteresis = none|l2h|h2l|high.   All pins are LVCMOS33.
 """

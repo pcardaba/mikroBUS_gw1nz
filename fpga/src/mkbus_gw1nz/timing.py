@@ -484,10 +484,11 @@ def _pval(params: dict, key: str, default):
 class _Ctx:
     """State while walking the SDC file."""
 
-    def __init__(self, design: Design | None, an: Analysis, flow: str = FLOW_OSS):
+    def __init__(self, design: Design | None, an: Analysis, flow: str = FLOW_OSS, prefix: str = ""):
         self.d = design
         self.an = an
         self.flow = flow
+        self.prefix = prefix              # Gowin flow with a generated top level: instance path of the design
         self.vars: dict[str, str] = {}
         self.clocks: dict[str, Clock] = {}
         self.by_bit: dict[int, Clock] = {}
@@ -900,7 +901,7 @@ def _gowin_word(ctx: _Ctx, w, line: int) -> str:
             if not isinstance(x, Brace) and x.startswith("-"):
                 parts.append(x)
             else:
-                names += str(x).split()
+                names += [_prefixed(ctx, w.name, n) for n in str(x).split()]
         if names:
             parts.append("{%s}" % " ".join(names))
         return "[%s]" % " ".join(parts)
@@ -908,18 +909,30 @@ def _gowin_word(ctx: _Ctx, w, line: int) -> str:
     return "{%s}" % w if isinstance(w, Brace) or w == "" or re.search(r"\s", w) else w
 
 
+def _prefixed(ctx: _Ctx, query: str, name: str) -> str:
+    """A name of a query for Gowin, below the instance path of the generated top level (if any): cells,
+    pins and nets; clocks that Gowin derives itself (hierarchical names), not the ones of the file."""
+    if not ctx.prefix:
+        return name
+    if query in ("get_cells", "get_pins", "get_nets") or (query == "get_clocks" and "/" in name and name not in ctx.clocks):
+        return ctx.prefix + name
+    return name
+
+
 def _gowin_cmd(ctx: _Ctx, cmd: Cmd) -> str:
     return " ".join([cmd.name] + [_gowin_word(ctx, w, cmd.line) for w in cmd.words[1:]])
 
 
 def analyse(text: str, design: Design | None = None, board_clock: tuple[str, float] | None = None,
-            flow: str = FLOW_OSS) -> Analysis:
+            flow: str = FLOW_OSS, prefix: str = "") -> Analysis:
     """Check an SDC file.  design: the netlist the names are checked against (None: syntax and values only).
     board_clock: (top-level port on the board oscillator pin, MHz), constrained automatically if the file does not.
     flow: the build flow, which decides what each command is worth ("oss": the clocks go to nextpnr, the
-    rest is kept; "gowin": Gowin's timing analysis applies the commands it supports)."""
+    rest is kept; "gowin": Gowin's timing analysis applies the commands it supports).
+    prefix: Gowin flow, instance path of the design under a generated top level ("inst/"), added to the
+    cell / pin / net names given to Gowin."""
     an = Analysis(design=design is not None, flow=flow)
-    ctx = _Ctx(design, an, flow)
+    ctx = _Ctx(design, an, flow, prefix)
     gowin = flow == FLOW_GOWIN
     later = []                            # I/O delays: checked once every clock (derived ones too) is known
     try:

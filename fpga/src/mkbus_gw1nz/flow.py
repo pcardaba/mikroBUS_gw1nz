@@ -128,9 +128,12 @@ def last_result(p: Project) -> dict:
         return {}
 
 
-def synth(p: Project, tc: Toolchain, log=print, verbose=False) -> Path:
+def synth(p: Project, tc: Toolchain, log=print, verbose=False, trim: list[str] | None = None) -> Path:
+    """Yosys synthesis -> build/synth.json.  trim: commands that change the top level first (ports
+    without a pin removed, inputs tied: constraints.yosys_trim)."""
     out = p.build_dir / "synth.json"
-    script = "%s; %s -top %s -json %s" % (sv.read_script(p, tc, top=p.top), SYNTH, p.top, p.rel(out))
+    pre = "hierarchy -top %s; proc; %s; " % (p.top, "; ".join(trim)) if trim else ""
+    script = "%s; %s%s -top %s -json %s" % (sv.read_script(p, tc, top=p.top), pre, SYNTH, p.top, p.rel(out))
     log("[1/4] synthesis (Yosys%s): top module %s, %d source file(s)" % (", SystemVerilog reader slang" if sv.reader(p) == "slang" else "",
                                                                        p.top, len(p.sources)))
     errors = []
@@ -138,6 +141,10 @@ def synth(p: Project, tc: Toolchain, log=print, verbose=False) -> Path:
              p.root, p.build_dir / "yosys.out", tc.env(), _quiet(log, errors) if not verbose else _keep(log, errors))
     if rc or not out.exists():
         raise FlowError("synthesis failed: %s" % (errors[0] if errors else "see build/yosys.log"))
+    if trim:
+        net = json.loads(out.read_text())
+        if constraints.fix_split_ports(net, p.top):
+            out.write_text(json.dumps(net))
     return out
 
 
@@ -152,6 +159,11 @@ def ports(p: Project, tc: Toolchain, log=print) -> dict:
             raise FlowError("the ports of the VHDL entity %s (%s) cannot be listed: their ranges depend on generics. "
                             "Type the port names by hand (e.g. data[0])" % (p.top, p.rel(src)))
         return bits
+    return constraints.port_bits(elaborate(p, tc, log), p.top)
+
+
+def elaborate(p: Project, tc: Toolchain, log=print) -> dict:
+    """The design read and elaborated by Yosys, not synthesized (JSON netlist): its top-level ports."""
     p.require_verilog("Yosys")
     p.build_dir.mkdir(parents=True, exist_ok=True)
     out = p.build_dir / "ports.json"
@@ -165,14 +177,40 @@ def ports(p: Project, tc: Toolchain, log=print) -> dict:
             if "error" in l.lower():
                 log(l)
         raise FlowError("cannot read the ports of %s: %s" % (p.top, next((l for l in lines if "ERROR" in l), "see build/ports.log")))
-    return constraints.port_bits(json.loads(out.read_text()), p.top)
+    net = json.loads(out.read_text())
+    if p.top not in net.get("modules", {}):
+        raise FlowError("cannot read the ports of %s: no such module after elaboration (see build/ports.log)" % p.top)
+    return net
 
 
-def pins(p: Project, board: Board, netlist: Path, log=print) -> Path:
+def check_pins(p: Project, board: Board, bits: dict, log=print) -> constraints.Result:
+    """The [pins] table checked against the ports of the design; FlowError on errors."""
+    res = constraints.check(board, p.pins, bits)
+    if res.errors:
+        log("  pin map (%d entries):" % len(p.pins))
+        for w in res.warnings:
+            log("  warning: " + w)
+        for e in res.errors:
+            log("  error: " + e)
+        raise FlowError("pin check failed (fix [pins] in project.toml)")
+    return res
+
+
+def log_pin_map(res: constraints.Result, log=print) -> None:
+    for a in res.assignments:
+        log("  %-12s %-6s -> %-8s %-8s %s" % (a.bit, a.direction, a.pin.name, a.pin.where,
+                                             " ".join("%s=%s" % kv for kv in a.options.items())))
+    for t in res.ties:
+        log("  %-12s %-6s -> tied to %d" % (t.bit, t.direction, t.value))
+    for b in res.unconnected:
+        log("  %-12s %-6s -> not connected (removed)" % (b, ""))
+
+
+def pins(p: Project, board: Board, netlist: Path, res: constraints.Result, log=print) -> Path:
+    """Constraints step: res (check_pins, on the elaborated design) checked against the synthesized
+    netlist for the I/O logic, the .cst file written."""
     log("[2/4] constraints: %d board pin entries" % len(p.pins))
     net = json.loads(netlist.read_text())
-    bits = constraints.port_bits(net, p.top)
-    res = constraints.check(board, p.pins, bits)
     constraints.check_iologic(board, res, net, p.top)
     for w in res.warnings:
         log("  warning: " + w)
@@ -182,9 +220,7 @@ def pins(p: Project, board: Board, netlist: Path, log=print) -> Path:
         raise FlowError("pin check failed (fix [pins] in project.toml)")
     cst = p.build_dir / (p.name + ".cst")
     cst.write_text(constraints.cst_text(board, res, p.name))
-    for a in res.assignments:
-        log("  %-12s %-6s -> %-8s %-8s %s" % (a.bit, a.direction, a.pin.name, a.pin.where,
-                                             " ".join("%s=%s" % kv for kv in a.options.items())))
+    log_pin_map(res, log)
     return cst
 
 
@@ -197,7 +233,7 @@ def board_clock_port(board: Board, pins: dict) -> str | None:
 
 
 def timing_constraints(p: Project, board: Board, netlist: Path | dict | None, log=print,
-                       flow: str = timing.FLOW_OSS) -> timing.Analysis:
+                       flow: str = timing.FLOW_OSS, prefix: str = "") -> timing.Analysis:
     """Check the project's SDC file against a netlist (synthesized or elaborated); no file: the board clock only."""
     text = p.sdc.read_text(encoding="utf-8", errors="replace") if p.sdc.exists() else ""
     design = None
@@ -205,7 +241,7 @@ def timing_constraints(p: Project, board: Board, netlist: Path | dict | None, lo
         net = json.loads(Path(netlist).read_text()) if not isinstance(netlist, dict) else netlist
         design = timing.Design(net, p.top)
     port = board_clock_port(board, p.pins)
-    return timing.analyse(text, design, (port, board.clock_mhz) if port else None, flow)
+    return timing.analyse(text, design, (port, board.clock_mhz) if port else None, flow, prefix)
 
 
 def sdc(p: Project, board: Board, netlist: Path, log=print) -> tuple[Path, timing.Analysis]:
@@ -308,8 +344,10 @@ def build(p: Project, board: Board, tc: Toolchain, log=print, verbose=False, see
     t0 = time.time()
     res = BuildResult(seed=seed)
     clean_results(p)
-    netlist = synth(p, tc, log, verbose)
-    cst = pins(p, board, netlist, log)
+    elab = elaborate(p, tc, log)               # the ports first: the pin map decides how the top level is synthesized
+    pres = check_pins(p, board, constraints.port_bits(elab, p.top), log)
+    netlist = synth(p, tc, log, verbose, constraints.yosys_trim(pres, elab, p.top))
+    cst = pins(p, board, netlist, pres, log)
     sdc_file, an = sdc(p, board, netlist, log)
     if p.clock_mhz is not None:
         log("  warning: [clock] mhz = %g in project.toml is an old setting: it is the target of the clocks without "

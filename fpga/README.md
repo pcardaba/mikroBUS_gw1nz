@@ -211,7 +211,30 @@ led   = { pin = "IOT10A", drive = 12 }
 tx    = "TX"
 data  = ["J3.1", "J3.2", "J3.3", "J3.4"]   # bus: data[0], data[1], ...
 "bus[7]" = "J4.9"                          # one bit of a bus
+mode  = { tie = 1 }                        # input without a pin, fixed at logic 1
+sel   = ["J4.2", { tie = 0 }]              # bus: sel[0] on a pin, sel[1] fixed at 0
 ```
+
+**Ports without a pin.**  A pin constraint file (`.cst`) cannot say "not connected": nextpnr stops on
+a port that has no `IO_LOC`, and Gowin places it on a pin of its own choice (which would drive a
+random header pin).  So the build changes the top level of the design instead:
+
+* an **output** (or inout) left out of `[pins]` is **not connected**: the build removes the port and
+  the logic that only drives it (a warning lists them).  Some bits of a bus may have pins and the
+  others not.  What the design reads from an unconnected inout is undefined.
+* an **input** needs a pin, or a fixed value: `{ tie = 0 }` or `{ tie = 1 }`.  An input left out
+  stops the build, since its value would be unknown.  The constant propagates through the design
+  (a reset input tied inactive removes the reset logic, for example).
+
+How: in the open-source flow Yosys deletes these ports (and ties the inputs) before synthesis; a
+bus with only some bits on pins is split into one-bit ports (`sel[0]`, `sel[1]`...), which keeps
+the names of the pin map.  In the Gowin flow the build generates a top level
+(`build/gowin/mkbus_wrapper.v`) that instantiates your design with those ports open or tied, as
+instance `mkbus_user_top`: the SDC names of cells, pins and nets get that prefix for Gowin, and the
+build and the Timing page show the names without it (Gowin's own report files keep it).  The
+simulation is not changed: the testbench drives every input itself.  In the cockpit, the board pin
+column of the Pins page offers "tie 0" / "tie 1" for the inputs, and says "not connected" for the
+outputs without a pin.
 
 Globs pick up new files automatically (`rtl/**/*.v` also searches sub-folders); `exclude` leaves
 files out without deleting them, for example an old version kept for reference.  In the cockpit each
@@ -357,9 +380,11 @@ What changes with the Gowin flow:
   the Gowin flow, a net / cell / pin name that the open-source view of the design does not have is a
   warning, not an error: Gowin says if it is wrong.
 * **Pins**: the ports are read before the build (Yosys for Verilog, the entity declaration for a VHDL
-  top level) and checked as in the open-source flow; afterwards Gowin's pin report is checked too.  A
-  port without a pin stops the build: Gowin would place it on a pin of its own choice.  A VHDL top
-  level whose port ranges depend on generics cannot be listed: type the port names in the Pins page.
+  top level) and checked as in the open-source flow; afterwards Gowin's pin report is checked too.
+  Outputs without a pin and tied inputs go through a generated top level (see "Ports without a
+  pin"); a port that Gowin placed by itself anyway stops the build.  A VHDL top level whose port
+  ranges depend on generics cannot be listed: type the port names in the Pins page (then every port
+  needs a pin, and `tie` cannot be used).
 * **Verilog standard**: Verilog 2001, or SystemVerilog 2017 when the project has a `.sv` file (in
   SystemVerilog mode Gowin warns about the initial value of `output reg q = 1'b1`).  `[gowin] options
   = { verilog_std = "sysv2017" }` forces it.
