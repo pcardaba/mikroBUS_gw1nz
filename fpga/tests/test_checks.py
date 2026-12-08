@@ -60,6 +60,21 @@ class CheckerTest(unittest.TestCase):
             r = c.run(project.load(d), tc)
             self.assertTrue(any("`missing`" in m["text"] for m in r["elab"]["messages"]), r["elab"])
 
+    def test_sources_outside_the_project(self):
+        """A source in a sibling folder (here under /tmp, which YoWASP's Yosys only reaches by a relative path)."""
+        from mkbus_gw1nz.toolchain import Toolchain
+        with tempfile.TemporaryDirectory() as d:
+            proj, common = Path(d) / "proj", Path(d) / "common"
+            shutil.copytree(TEMPLATES / "blinky", proj)
+            common.mkdir()
+            (proj / "rtl" / "top.v").rename(common / "top.v")
+            text = (proj / "project.toml").read_text().replace('sources = ["rtl/*.v"]', 'sources = ["%s/*.v"]' % common.as_posix())
+            (proj / "project.toml").write_text(text)
+            r = checks.Checker().run(project.load(proj), Toolchain())
+            self.assertEqual(r["errors"], 0, r)
+            self.assertEqual([f["file"] for f in r["files"] if f["role"] == "source"], ["../common/top.v"])
+            self.assertEqual(r["bits"], {"clk": "input", "rst_n": "input", "led": "output"})
+
 
 if __name__ == "__main__":
     unittest.main()

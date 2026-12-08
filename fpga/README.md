@@ -164,11 +164,11 @@ standard layout (your own comments in it are not kept).
 | `mkbus_gw1nz setup --full` | download the OSS CAD Suite (programmer, simulator, viewers) |
 | `mkbus_gw1nz gowin [--setup <script or folder>] [--use oss\|gowin] [--sim-models auto\|yosys\|gowin] [--clear]` | show or set up the optional Gowin EDA tools, choose the tools that build and the simulation models |
 | `mkbus_gw1nz templates` | list the project templates |
-| `mkbus_gw1nz new <dir> [-t template]` | create a project (default template: blinky) |
+| `mkbus_gw1nz new <dir> [-t template]` | create a project (default template: blinky; `-t empty`: `project.toml` only, also in a folder that already holds your design files) |
 | `mkbus_gw1nz pins [-p <project>] [--free]` | list the board pins (and which ones a project uses) |
 | `mkbus_gw1nz check [--lint]` | check the sources (syntax, design, testbench; `--lint`: Verilator) without building |
 | `mkbus_gw1nz build [-v] [--seed N]` | synthesis, pin check, place and route, bitstream |
-| `mkbus_gw1nz sim [--view] [--models auto\|yosys\|gowin]` | run the testbench, optionally open the waveforms; `--models gowin`: Gowin's simulation library |
+| `mkbus_gw1nz sim [--view] [--models auto\|yosys\|gowin]` | run the testbench, optionally open the waveforms; `--models gowin`: Gowin's simulation library; skipped (not an error) when the project has no testbench |
 | `mkbus_gw1nz program [--flash]` | load the bitstream: SRAM (lost at power-off) or internal flash |
 | `mkbus_gw1nz detect [-c cable]` | read the FPGA ID over JTAG (checks the wiring) |
 | `mkbus_gw1nz cables [--all]` | list the adapters plugged in and the supported cables |
@@ -188,9 +188,9 @@ Each project folder has a `project.toml`:
 [project]
 name = "blinky"
 top = "top"                     # top-level module
-sources = ["rtl/*.v"]           # Verilog / SystemVerilog files, globs allowed
+sources = ["rtl/*.v"]           # Verilog / SystemVerilog files, globs allowed (also outside the folder)
 exclude = ["rtl/old_*.v"]       # left out of sources / testbench (files, globs or folders; optional)
-testbench = ["sim/tb.v"]        # for `sim` (optional)
+testbench = ["sim/tb.v"]        # for `sim` (optional: without one the simulation is skipped)
 tb_top = "tb"
 
 [timing]                        # optional: the default is timing.sdc
@@ -220,6 +220,21 @@ it matches at that moment (except the one ticked), after a confirmation.
 
 A project whose file lists have a problem (a glob matching no file, every source excluded) still
 opens: the problem is shown as an error, and check / build / simulation wait until it is fixed.
+The testbench is optional: a project without one builds normally and `sim` (or Simulate in the
+cockpit) is skipped; a testbench entry matching no file is only a warning, it skips the simulation
+and does not block the build.
+
+File names are relative to the project folder, or absolute (`~` allowed), and the files may live
+outside the project folder: `sources = ["rtl/*.v", "../common/uart.v", "~/ip/fifo/*.v"]`.  The tools
+get such files as `../` paths from the project folder (the WebAssembly tools of the core install
+cannot read some absolute paths, `/tmp` for example), and the cockpit lists and opens them under
+that name.  In the cockpit, "Add files…" next to the sources and testbench lists picks a file, or
+every Verilog / VHDL file of a folder (written relative when the file is near the project, up to
+`../../../`, absolute otherwise).
+
+A new project starts from a template or empty (`mkbus_gw1nz new <dir> -t empty`, or "empty" in the
+cockpit's New project card): the empty project is a `project.toml` with no source, no testbench and
+no pin, ready for your own files; it can be created in a folder that already holds them.
 
 A board pin can be named by its board name (`SCK`, `TX`, `CLK`, `RESET`, header pins by their
 Gowin I/O name `IOT10A`), its connector position (`J1.4`), its Gowin I/O name (`IOR7A`) or its

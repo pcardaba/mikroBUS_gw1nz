@@ -189,7 +189,7 @@ class Checker:
 
     def signature_of(self, p: Project, tools: str = timing.FLOW_OSS) -> tuple:
         """tools: what the messages depend on besides the files (tool_key: build flow, simulation models)."""
-        sig = [p.top, tools, tuple(sorted(p.excluded.items())), tuple(p.problems)]
+        sig = [p.top, tools, tuple(sorted(p.excluded.items())), tuple(p.problems), tuple(p.warnings)]
         for f, role in self.files(p):
             try:
                 st = f.stat()
@@ -244,6 +244,7 @@ class Checker:
                     tb[0]["messages"] += other
                     tb[0]["ok"] = tb[0]["ok"] and not any(m["kind"] == "error" for m in other)
         problems = [dict(file="project.toml", line=None, kind="error", text=t) for t in p.problems]
+        notes = [dict(file="project.toml", line=None, kind="warning", text=t + ": the simulation is skipped") for t in p.warnings]
         vtop = vhdl.find_entity(p.vhdl, p.top) if p.vhdl else None
         if not problems and (vtop is not None or not p.sources) and (gowin or not p.vhdl):
             # the top level is VHDL: Yosys cannot build the hierarchy; the ports come from the entity
@@ -261,7 +262,7 @@ class Checker:
             elab = dict(ok=not any(m["kind"] == "error" for m in emsgs), messages=emsgs, skipped=False)
         else:
             bits, elab = None, dict(ok=False, messages=[], skipped=True)
-        msgs = [m for f in files for m in f["messages"]] + elab["messages"] + problems
-        return dict(files=files, elab=elab, bits=bits, problems=problems,
+        msgs = [m for f in files for m in f["messages"]] + elab["messages"] + problems + notes
+        return dict(files=files, elab=elab, bits=bits, problems=problems, notes=notes,
                     excluded=[dict(file=f, pattern=pat) for f, pat in sorted(p.excluded.items())],
                     errors=sum(m["kind"] == "error" for m in msgs), warnings=sum(m["kind"] == "warning" for m in msgs))

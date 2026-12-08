@@ -9,6 +9,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -88,6 +89,77 @@ class ExcludeTest(unittest.TestCase):
             (Path(d) / "rtl" / "top.v").unlink()
             p = project.load(d)
             self.assertTrue(any("no file matches" in x for x in p.problems), p.problems)
+
+
+class OutsideSourcesTest(unittest.TestCase):
+    """Design files may live outside the project folder (shared RTL, a library of IP)."""
+
+    def test_sources_outside_the_project(self):
+        with tempfile.TemporaryDirectory() as d:
+            proj, common = Path(d) / "proj", Path(d) / "common"
+            shutil.copytree(TEMPLATES / "blinky", proj)
+            common.mkdir()
+            (proj / "rtl" / "top.v").rename(common / "top.v")
+            (common / "old.v").write_text("module old; endmodule\n")
+            data = project.load(proj).raw
+            data["project"]["sources"] = ["../common/*.v"]
+            data["project"]["exclude"] = ["../common/old.v"]
+            p = project.save(proj, data)
+            self.assertEqual(p.problems, [])
+            self.assertEqual([p.rel(f) for f in p.sources], ["../common/top.v"])     # relative: YoWASP reads it
+            self.assertEqual(p.excluded, {"../common/old.v": "../common/old.v"})
+            self.assertTrue(p.owns("../common/top.v") and p.owns(common / "old.v") and p.owns("rtl"))
+            (common / "other.v").write_text("")
+            self.assertFalse(p.owns("../common/other.v"))                            # not listed: not the project's
+            data["project"]["sources"] = [(common / "top.v").as_posix()]             # absolute paths work too
+            self.assertEqual([p.rel(f) for f in project.save(proj, data).sources], ["../common/top.v"])
+            self.assertEqual(project.ref_path(proj, common / "top.v"), "../common/top.v")
+            self.assertEqual(project.ref_path(proj, proj / "rtl" / "x.v"), "rtl/x.v")
+
+
+class OptionalTestbenchTest(unittest.TestCase):
+    def test_missing_testbench_only_skips_the_simulation(self):
+        from mkbus_gw1nz import flow
+        from mkbus_gw1nz.toolchain import Toolchain
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copytree(TEMPLATES / "blinky", d, dirs_exist_ok=True)
+            shutil.rmtree(Path(d) / "sim")
+            p = project.load(d)
+            self.assertEqual(p.problems, [])                 # the build is not blocked
+            self.assertTrue(p.warnings and "sim/tb.v" in p.warnings[0], p.warnings)
+            p.require_sources()
+            log = []
+            self.assertIsNone(flow.simulate(p, Toolchain(), log=log.append))
+            self.assertIn("SKIPPED", log[0])
+            data = p.raw
+            del data["project"]["testbench"]
+            p = project.save(d, data)
+            self.assertEqual((p.testbench, p.warnings), ([], []))
+            log = []
+            self.assertIsNone(flow.simulate(p, Toolchain(), log=log.append))
+            self.assertIn("no testbench", log[0])
+
+
+class EmptyProjectTest(unittest.TestCase):
+    def test_empty_project(self):
+        from mkbus_gw1nz import cli
+        self.assertEqual(cli.templates()[0][0], cli.EMPTY)
+        with tempfile.TemporaryDirectory() as d:
+            p = project.load(cli.new_project(Path(d) / "fresh", "empty"))
+            self.assertEqual((p.name, p.sources, p.testbench, p.pins), ("fresh", [], [], {}))
+            self.assertIn("no source file listed", p.problems[0])          # opens; the build asks for sources
+            mine = Path(d) / "mine"                                         # a folder that already holds the design
+            (mine / "hdl").mkdir(parents=True)
+            (mine / "hdl" / "top.v").write_text("module top(output o); assign o = 1'b1; endmodule\n")
+            cli.new_project(mine, None, "demo")
+            data = project.load(mine).raw
+            data["project"]["sources"] = ["hdl/*.v"]
+            self.assertEqual([f.name for f in project.save(mine, data).sources], ["top.v"])
+            self.assertEqual(project.load(mine).name, "demo")
+            with self.assertRaises(project.ProjectError):
+                cli.new_project(mine, "empty")                              # already a project
+            with self.assertRaises(project.ProjectError):
+                cli.new_project(mine, "blinky")                             # a template needs an empty folder
 
 
 class GuiApiTest(unittest.TestCase):
@@ -268,6 +340,22 @@ class GuiApiTest(unittest.TestCase):
 
     def test_open_stays_in_project(self):
         self.assertEqual(self.status("/api/open", {"path": "../../etc"}), 400)
+
+    def test_new_empty_project(self):
+        self.assertEqual(self.call("/api/templates")[0]["name"], "empty")
+        try:
+            v = self.call("/api/project/new", {"path": str(Path(self.tmp) / "empty_one"), "template": "empty"})
+            self.assertEqual((v["name"], v["sources"], v["testbench"]), ("empty_one", [], []))
+            self.assertTrue(v["problems"])
+            shared = Path(self.tmp) / "shared"
+            shared.mkdir(exist_ok=True)
+            (shared / "top.v").write_text("module top(output o); assign o = 1'b1; endmodule\n")
+            v = self.call("/api/project/save", {"sources": ["../shared/*.v"]})
+            self.assertEqual((v["files"], v["problems"]), (["../shared/top.v"], []))
+            b = self.call("/api/browse?files=1&path=" + urllib.parse.quote(str(shared)))
+            self.assertEqual((b["ref"], b["entries"][0]["ref"]), ("../shared", "../shared/top.v"))
+        finally:
+            self.call("/api/project/open", {"path": str(self.proj)})
 
 
 if __name__ == "__main__":

@@ -34,11 +34,10 @@ def sources(p: Project, attr) -> list[dict]:
         m = _SRC.match(it.strip())
         if not m:
             continue
-        f = m["file"]
-        target = (p.root / f).resolve()
-        if p.root.resolve() not in target.parents or not target.is_file():
+        target = (p.root / m["file"]).resolve()
+        if not target.is_file() or not p.owns(target):
             continue                                    # Yosys / Gowin library files
-        d = dict(file=Path(f).as_posix(), line=int(m["line"]))
+        d = dict(file=p.rel(target), line=int(m["line"]))
         if d not in out:
             out.append(d)
     return out

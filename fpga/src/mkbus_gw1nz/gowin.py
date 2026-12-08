@@ -533,6 +533,8 @@ def _relative(p: Project, text: str) -> str:
             path = p.sdc_name                           # the generated SDC keeps the line numbers of the project's file
         elif path.startswith(root):
             path = path[len(root):]
+        elif os.path.isabs(path) and p.owns(path):
+            path = p.rel(path)                          # a source outside the project folder: as the cockpit names it
         return "%s:%s" % (path, m[2])
     m = re.match(r'"([^"]+)":(\d+)\s*\|\s*(.*)$', text)          # "file":12 | message
     if m:

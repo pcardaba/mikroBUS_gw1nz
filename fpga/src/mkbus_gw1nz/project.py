@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import glob
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ class Project:
     raw: dict = field(default_factory=dict)        # whole project.toml as read (patterns unexpanded)
     excluded: dict = field(default_factory=dict)   # rel path -> exclude pattern, for files left out
     problems: list = field(default_factory=list)   # e.g. no source file: the project opens, builds refuse
+    warnings: list = field(default_factory=list)   # e.g. testbench file missing: only the simulation is skipped
     vhdl: list = field(default_factory=list)       # VHDL files of the sources list: Gowin flow only
     gowin_files: list = field(default_factory=list)    # [gowin] files: added to the Gowin project as they are
     gowin_options: dict = field(default_factory=dict)  # [gowin] options: set_option name -> value
@@ -69,10 +71,40 @@ class Project:
 
     def rel(self, p: Path) -> str:
         """Path relative to the project root, with forward slashes (tools run from the root)."""
-        try:
-            return Path(p).resolve().relative_to(self.root.resolve()).as_posix()
-        except ValueError:
-            return Path(p).resolve().as_posix()
+        return rel_path(self.root, p)
+
+    def files(self) -> list[Path]:
+        """Every file the project lists (excluded ones too), wherever they are."""
+        return self.sources + self.vhdl + self.testbench + self.gowin_files + \
+            [(self.root / f).resolve() for f in self.excluded]
+
+    def owns(self, path) -> bool:
+        """True for a file of the project folder or a file the project lists (sources may live elsewhere)."""
+        target = (self.root / path).resolve()
+        root = self.root.resolve()
+        return root == target or root in target.parents or target in {f.resolve() for f in self.files()}
+
+
+def rel_path(root: Path, p) -> str:
+    """Path of p as the tools see it from the project root: relative, with forward slashes.  Files outside
+    the project folder get ../ paths (YoWASP's Yosys and nextpnr cannot read absolute /tmp paths); a file
+    on another Windows drive keeps its absolute path."""
+    target, root = Path(p).resolve(), Path(root).resolve()
+    try:
+        return target.relative_to(root).as_posix()
+    except ValueError:
+        pass
+    try:
+        return Path(os.path.relpath(target, root)).as_posix()
+    except ValueError:                                    # another drive
+        return target.as_posix()
+
+
+def ref_path(root: Path, p) -> str:
+    """How to write a chosen file in project.toml: relative inside the project and near it (up to ../../../),
+    absolute when it is far away (a folder of shared IP, a library)."""
+    r = rel_path(root, p)
+    return r if not r.startswith("../../../../") and not Path(r).is_absolute() else Path(p).resolve().as_posix()
 
 
 def _strings(value, what: str) -> list[str]:
@@ -91,12 +123,17 @@ def _table(data: dict, name: str) -> dict:
     return t
 
 
+def _pattern(root: Path, pat: str) -> str:
+    """A file pattern of project.toml as a glob: relative to the project folder, or absolute (~ allowed)."""
+    return str(Path(root) / os.path.expanduser(pat))
+
+
 def _globs(root: Path, patterns, what: str, problems: list) -> list[Path]:
     if isinstance(patterns, str):
         patterns = [patterns]
     out = []
     for pat in patterns:
-        hits = [h for h in sorted(glob.glob(str(root / pat), recursive=True)) if Path(h).is_file()]
+        hits = [h for h in sorted(glob.glob(_pattern(root, pat), recursive=True)) if Path(h).is_file()]
         if not hits:
             problems.append("%s: no file matches %r" % (what, pat))
         out += [Path(h) for h in hits if Path(h) not in out]
@@ -106,7 +143,7 @@ def _globs(root: Path, patterns, what: str, problems: list) -> list[Path]:
 def pattern_files(root: Path, pattern: str) -> set:
     """Resolved files matched by one exclude pattern (folders: all their files)."""
     out = set()
-    for h in glob.glob(str(Path(root) / pattern), recursive=True):
+    for h in glob.glob(_pattern(root, pattern), recursive=True):
         h = Path(h)
         out |= {h.resolve()} if h.is_file() else {x.resolve() for x in h.rglob("*") if x.is_file()}
     return out
@@ -118,7 +155,7 @@ def _excluded(root: Path, patterns) -> dict:
         patterns = [patterns]
     out = {}
     for pat in patterns:
-        for h in sorted(glob.glob(str(root / pat), recursive=True)):
+        for h in sorted(glob.glob(_pattern(root, pat), recursive=True)):
             h = Path(h)
             for f in ([h] if h.is_file() else [x for x in h.rglob("*") if x.is_file()]):
                 out.setdefault(f.resolve(), pat)
@@ -151,14 +188,15 @@ def load(path: Path | str = ".") -> Project:
     problems: list[str] = []
     if not p.get("sources"):
         problems.append("no source file listed: add sources = [...] (e.g. \"rtl/*.v\")")
+    warnings: list[str] = []                 # testbench problems: they only skip the simulation
     tb = _strings(p.get("testbench", []), "testbench")
     excl = _excluded(root, _strings(p.get("exclude", []), "exclude"))
     sources = _globs(root, _strings(p.get("sources", []), "sources"), "sources", problems)
-    testbench = _globs(root, tb, "testbench", problems) if tb else []
+    testbench = _globs(root, tb, "testbench", warnings) if tb else []
     excluded = {}
     for f in sources + testbench:
         if f.resolve() in excl:
-            excluded[f.resolve().relative_to(root.resolve()).as_posix()] = excl[f.resolve()]
+            excluded[rel_path(root, f)] = excl[f.resolve()]
     sources = [f for f in sources if f.resolve() not in excl]
     testbench = [f for f in testbench if f.resolve() not in excl]
     vhdl = [f for f in sources if f.suffix.lower() in VHDL_EXT]
@@ -198,6 +236,7 @@ def load(path: Path | str = ".") -> Project:
         raw=data,
         excluded=excluded,
         problems=problems,
+        warnings=warnings,
         vhdl=vhdl,
         gowin_files=gowin_files,
         gowin_options=dict(options),

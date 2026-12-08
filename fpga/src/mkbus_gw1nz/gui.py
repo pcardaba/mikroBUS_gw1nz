@@ -221,7 +221,7 @@ class App:
                     built_flow=last.get("flow"), built_tool=last.get("tool", ""), reports=last.get("reports", {}),
                     testbench=raw.get("testbench", []), exclude=raw.get("exclude", []),
                     excluded=[dict(file=f, pattern=pat) for f, pat in sorted(p.excluded.items())],
-                    problems=p.problems, tb_top=p.tb_top, clock_mhz=p.clock_mhz, sdc=p.sdc_name, cable=p.cable,
+                    problems=p.problems, warnings=p.warnings, tb_top=p.tb_top, clock_mhz=p.clock_mhz, sdc=p.sdc_name, cable=p.cable,
                     files=files, pins=p.pins, bitstream=p.rel(p.bitstream) if p.bitstream.exists() else None, timing_ok=timing_ok,
                     waves=[p.rel(w) for w in sorted(p.build_dir.glob("*.vcd"))] if p.build_dir.exists() else [])
 
@@ -469,13 +469,8 @@ class App:
         if path == "/api/doctor":
             return self.doctor()
         if path == "/api/templates":
-            out = []
-            from .cli import TEMPLATES
-            for d in sorted(TEMPLATES.iterdir()):
-                if (d / "project.toml").exists():
-                    rd = d / "README.md"
-                    out.append(dict(name=d.name, title=rd.read_text(encoding="utf-8").splitlines()[0].lstrip("# ") if rd.exists() else ""))
-            return out
+            from .cli import templates
+            return [dict(name=n, title=t) for n, t in templates()]
         if path == "/api/browse":
             return self.browse(q.get("path", [""])[0], q.get("files", [""])[0] == "1")
         if path == "/api/project/open" and method == "POST":
@@ -484,7 +479,7 @@ class App:
         if path == "/api/project/new" and method == "POST":
             from .cli import new_project
             dest = Path(body["path"]).expanduser()
-            new_project(dest, body.get("template", "blinky"), body.get("name") or None)
+            new_project(dest, body.get("template") or None, body.get("name") or None)
             self.open_project(dest)
             return self.project_view()
         if path == "/api/project/save" and method == "POST":
@@ -544,7 +539,7 @@ class App:
         if path == "/api/open" and method == "POST":
             p = self.need_project()
             target = (p.root / body.get("path", ".")).resolve()
-            if p.root.resolve() not in [target] + list(target.parents):
+            if not p.owns(target):              # the project folder, and the files it lists (sources may be elsewhere)
                 raise ProjectError("can only open files of the project")
             if body.get("waves"):
                 flow.view_waves(self.tc(), target)
@@ -696,13 +691,15 @@ class App:
                 if e.is_dir() and not e.name.startswith("."):
                     entries.append(dict(name=e.name, path=str(e), project=(e / project.PROJECT_FILE).exists()))
                 elif files and e.is_file() and not e.name.startswith(".") and not e.name.endswith("~"):
-                    entries.append(dict(name=e.name, path=str(e), file=True))
+                    entries.append(dict(name=e.name, path=str(e), file=True,     # ref: as written in project.toml
+                                        ref=project.ref_path(self.project.root, e) if self.project else str(e)))
         except OSError:
             pass
         roots = [str(Path.home())]
         if toolchain.IS_WINDOWS:
             roots += ["%s:\\" % c for c in "CDEFGH" if Path("%s:\\" % c).exists()]
         return dict(path=str(d), parent=str(d.parent), is_project=(d / project.PROJECT_FILE).exists(),
+                    ref=(project.ref_path(self.project.root, d) if self.project else str(d)) if files else None,
                     entries=entries, roots=roots)
 
 

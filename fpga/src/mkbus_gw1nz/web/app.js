@@ -290,10 +290,13 @@ function viewProject() {
           <span class="small muted">(${esc(p.sdc)})</span></div></div>
         <div><label>Testbench top module</label><input id="p_tbtop" value="${esc(p.tb_top)}"></div>
       </div>
-      <label>Sources (one file or glob per line, relative to the project folder)</label>
-      <textarea id="p_src" rows="3" style="width:100%">${esc(p.sources.join("\n"))}</textarea>
-      <label>Testbench files</label>
-      <textarea id="p_tb" rows="2" style="width:100%">${esc(p.testbench.join("\n"))}</textarea>
+      <div class="row" style="margin-top:8px"><label style="margin:0;flex:1">Sources (one file or glob per line, relative to the project folder or absolute:
+        files outside the project folder are fine, e.g. <span class="mono">../common/uart.v</span>)</label><span class="spacer"></span>
+        <button class="small" data-addfiles="p_src" title="Choose a file, or a folder (all its Verilog / VHDL files)">Add files…</button></div>
+      <textarea id="p_src" rows="3" style="width:100%" placeholder="e.g. rtl/*.v">${esc(p.sources.join("\n"))}</textarea>
+      <div class="row" style="margin-top:8px"><label style="margin:0;flex:1">Testbench files (optional: without a testbench the simulation is skipped)</label><span class="spacer"></span>
+        <button class="small" data-addfiles="p_tb" title="Choose a file, or a folder (all its Verilog files)">Add files…</button></div>
+      <textarea id="p_tb" rows="2" style="width:100%" placeholder="none (e.g. sim/tb.v)">${esc(p.testbench.join("\n"))}</textarea>
       <label>Excluded files (one file or glob per line; they stay on disk but are not part of the project)</label>
       <textarea id="p_excl" rows="2" style="width:100%" placeholder="e.g. rtl/old_*.v">${esc(p.exclude.join("\n"))}</textarea>
       <label>Files for the Gowin flow only (extra constraints .cst, IP cores, netlists; given to Gowin EDA as they are)</label>
@@ -308,11 +311,13 @@ function viewProject() {
       <div class="row"><input type="text" id="o_path" placeholder="project folder" value=""><button data-browse="o_path">Browse…</button>
       <button class="primary" id="o_go">Open</button></div>
       <h3>Recent</h3>${recent}</div>
-    <div class="card"><h2>New project from a template</h2>
-      <label>Template</label><select id="n_tpl" style="width:100%">${tpl}</select>
+    <div class="card"><h2>New project</h2>
+      <label>Start from</label><select id="n_tpl" style="width:100%">${tpl}</select>
+      <p class="small muted" style="margin:4px 0 0">The empty project writes only <span class="mono">project.toml</span>: list your sources
+        afterwards (they may be anywhere). It can also go into an existing folder that already holds your design files.</p>
       <label>Location (parent folder)</label>
       <div class="row"><input type="text" id="n_loc" value="${esc(p ? p.root.replace(/[\\/][^\\/]*$/, "") : "")}"><button data-browse="n_loc">Browse…</button></div>
-      <label>Folder name (also the project name)</label><input type="text" id="n_name" style="width:100%" placeholder="my_design">
+      <label>Folder name (also the project name; an existing folder for the empty project)</label><input type="text" id="n_name" style="width:100%" placeholder="my_design">
       <div class="row" style="margin-top:10px"><button class="primary" id="n_go">Create</button></div>
     </div></div></div>`;
 }
@@ -344,7 +349,8 @@ function checkCard() {
       <td style="width:1%;white-space:nowrap"><button class="small" data-openfile="${esc(x.file)}">Open</button></td></tr>`;
   }).join("");
   const problems = (r ? r.problems.map((m) => m.text) : p.problems) || [];
-  const probHtml = problems.map((t) => `<div class="msg e">${esc(t)}</div>`).join("");
+  const notes = (r ? (r.notes || []).map((m) => m.text) : p.warnings) || [];
+  const probHtml = problems.map((t) => `<div class="msg e">${esc(t)}</div>`).join("") + notes.map((t) => `<div class="msg w">${esc(t)}</div>`).join("");
   let elab = "";
   if (c && c.error) elab = `<div class="msg e">${esc(c.error)}</div>`;
   else if (r) {
@@ -399,7 +405,7 @@ async function pollCheck() {
 }
 
 function needProjectIntro() {
-  return `<div class="card"><h2>Welcome</h2><p>Create a project from a template (right), or open an existing
+  return `<div class="card"><h2>Welcome</h2><p>Create a project (empty, or from a template: right), or open an existing
     project folder (one with a <span class="mono">project.toml</span>).</p>
     <p class="muted small">Then: <b>Pins</b> to place your ports on the board, <b>Build</b> to make the bitstream,
     <b>Program</b> to load it into the FPGA. <b>Setup</b> checks the tools.</p></div>`;
@@ -701,7 +707,9 @@ function viewSim() {
         <button data-waves="${esc(j.result.vcd)}">Open waveforms</button></div>` : ""}</div>`;
     } else res = `<div class="card"><div class="msg e">${esc(j.error)}</div></div>`;
   }
-  const tb = p.testbench.length ? p.testbench.map((t) => `<span class="mono">${esc(t)}</span>`).join(", ") : '<span class="muted">none: add testbench files in the Project tab</span>';
+  const tb = p.testbench.length ? p.testbench.map((t) => `<span class="mono">${esc(t)}</span>`).join(", ")
+    : `<span class="muted">none: the simulation is skipped (add testbench files in the <a href="#" data-goto="project">Project</a> tab to simulate)</span>
+       ${(p.warnings || []).map((t) => `<div class="msg w">${esc(t)}</div>`).join("")}`;
   return `<div class="card"><h2>Simulate</h2><p class="small muted">Icarus Verilog runs the testbench (top module <span class="mono">${esc(p.tb_top)}</span>) with your sources;
     waveforms open in GTKWave or Surfer.</p><div>Testbench: ${tb}</div>${simModelsRow()}
     <div class="row" style="margin-top:10px"><button class="primary" data-run="sim"${p.testbench.length ? "" : " disabled"}>Run simulation</button>
@@ -874,8 +882,9 @@ async function loadDoctor() {
 // ------------------------------------------------------------------------------------------
 // folder browser
 
-async function browse(targetId, files = false) {
-  const start = $("#" + targetId).value;
+// onPick(refs): "Add files" of the source lists (a file, or the HDL files of a folder, as project.toml writes them)
+async function browse(targetId, files = false, onPick = null) {
+  const start = onPick ? (S.project ? S.project.root : "") : $("#" + targetId).value;
   const modal = $("#modal");
   async function show(path) {
     let r;
@@ -884,17 +893,25 @@ async function browse(targetId, files = false) {
       <div class="row"><button class="small" data-go="${esc(r.parent)}">↑ Up</button><span class="mono small">${esc(r.path)}</span>
       ${r.is_project ? '<span class="pill ok">project</span>' : ""}</div>
       <div class="row small" style="margin:6px 0">${r.roots.map((x) => `<a href="#" data-go="${esc(x)}">${esc(x)}</a>`).join(" · ")}</div>
-      <div class="dirlist">${r.entries.map((e) => e.file ? `<div data-pick="${esc(e.path)}">📄 ${esc(e.name)}</div>`
+      <div class="dirlist">${r.entries.map((e) => e.file ? `<div data-pick="${esc(e.path)}" data-ref="${esc(e.ref || e.path)}">📄 ${esc(e.name)}</div>`
         : `<div data-go="${esc(e.path)}">📁 ${esc(e.name)} ${e.project ? '<span class="pill ok">project</span>' : ""}</div>`).join("") || '<p class="muted small">empty</p>'}</div>
-      </div><footer><button id="b_cancel">Cancel</button><button class="primary" id="b_ok">Select this folder</button></footer></div>`;
+      </div><footer><button id="b_cancel">Cancel</button><button class="primary" id="b_ok">${onPick ? "Add the Verilog / VHDL files of this folder" : "Select this folder"}</button></footer></div>`;
     modal.hidden = false;
     modal.onclick = (ev) => {
       const go = ev.target.closest("[data-go]");
       if (go) { ev.preventDefault(); show(go.dataset.go); return; }
       const pick = ev.target.closest("[data-pick]");
-      if (pick) { $("#" + targetId).value = pick.dataset.pick; modal.hidden = true; return; }
+      if (pick) {
+        if (onPick) onPick([pick.dataset.ref]); else $("#" + targetId).value = pick.dataset.pick;
+        modal.hidden = true; return;
+      }
       if (ev.target.id === "b_cancel" || ev.target === modal) modal.hidden = true;
-      if (ev.target.id === "b_ok") { $("#" + targetId).value = r.path; modal.hidden = true; }
+      if (ev.target.id === "b_ok" && onPick) {
+        const exts = [...new Set(r.entries.filter((e) => e.file).map((e) => (e.name.match(/\.(v|sv|vhd|vhdl)$/i) || [])[1]).filter(Boolean).map((x) => x.toLowerCase()))];
+        if (!exts.length) { toast("No Verilog / VHDL file in this folder", "w"); return; }
+        const dir = r.ref && r.ref !== "." ? r.ref.replace(/[\\/]$/, "") + "/" : "";
+        onPick(exts.map((x) => dir + "*." + x)); modal.hidden = true;
+      } else if (ev.target.id === "b_ok") { $("#" + targetId).value = r.path; modal.hidden = true; }
     };
   }
   show(start);
@@ -934,6 +951,16 @@ document.addEventListener("click", async (ev) => {
   if (br) { browse(br.dataset.browse); return; }
   const bf = t.closest("[data-browsefile]");
   if (bf) { browse(bf.dataset.browsefile, true); return; }
+  const af = t.closest("[data-addfiles]");
+  if (af) {
+    const ta = $("#" + af.dataset.addfiles);
+    browse(af.dataset.addfiles, true, (refs) => {
+      const have = ta.value.split("\n").map((s) => s.trim()).filter(Boolean);
+      ta.value = have.concat(refs.filter((x) => !have.includes(x))).join("\n");
+      toast("Added: " + refs.join(", ") + ". Save settings to keep it");
+    });
+    return;
+  }
   if (t.id === "jobstop") {
     try { await api("/api/stop", {}); toast("Stopping…"); } catch (e) { toast(e.message, "e"); }
     return;
@@ -962,9 +989,10 @@ document.addEventListener("click", async (ev) => {
     const loc = $("#n_loc").value.trim(), name = $("#n_name").value.trim();
     if (!loc || !name) { toast("Choose a location and a folder name", "w"); return; }
     try {
-      await api("/api/project/new", { path: loc.replace(/[\\/]$/, "") + "/" + name, template: $("#n_tpl").value });
-      toast("Project created");
-      S.tab = "pins";
+      const tpl = $("#n_tpl").value;
+      await api("/api/project/new", { path: loc.replace(/[\\/]$/, "") + "/" + name, template: tpl });
+      toast(tpl === "empty" ? "Empty project created: list your sources and the top module" : "Project created");
+      S.tab = tpl === "empty" ? "project" : "pins";
       await refresh();
     } catch (e) { toast(e.message, "e"); }
     return;

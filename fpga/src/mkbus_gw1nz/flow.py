@@ -426,10 +426,14 @@ def sim_extra(p: Project, lib: dict) -> list[str]:
 
 
 def simulate(p: Project, tc: Toolchain, log=print) -> Path | None:
-    """Icarus Verilog run of the project testbench; returns the waveform file if one was written."""
+    """Icarus Verilog run of the project testbench; returns the waveform file if one was written.
+    A project without a testbench is not an error: the simulation is skipped (None)."""
     p.require_sources()
     if not p.testbench:
-        raise FlowError("no testbench: add testbench = [\"sim/tb.v\"] to [project] in project.toml")
+        why = "; ".join(p.warnings) if p.warnings else "the project has no testbench (to simulate, list one in the " \
+            "Project tab or as testbench = [\"sim/tb.v\"] in [project] of project.toml)"
+        log("simulation SKIPPED: %s" % why)
+        return None
     if p.vhdl:
         raise FlowError("this project has VHDL sources (%s): Icarus Verilog simulates Verilog only" % ", ".join(p.rel(f) for f in p.vhdl[:3]))
     iverilog, vvp = tc.find("iverilog"), tc.find("vvp")

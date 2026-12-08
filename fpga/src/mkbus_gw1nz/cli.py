@@ -18,6 +18,34 @@ from .project import ProjectError
 from .toolchain import ToolError, Toolchain
 
 TEMPLATES = Path(__file__).with_name("templates")
+EMPTY = "empty"                         # not a folder: a project.toml only, the user brings the sources
+EMPTY_TITLE = "project.toml only: add your own sources (they may be anywhere)"
+
+_EMPTY_TOML = """# mkbus_gw1nz project file.  Board pins: `mkbus_gw1nz pins`.
+[project]
+name = %(name)s
+top = "top"                      # top-level module: change it to yours
+sources = []                     # Verilog / SystemVerilog (and VHDL, Gowin flow) files or globs, relative to this
+                                 # folder or absolute; files outside the folder are fine: ["rtl/*.v", "../common/uart.v"]
+# testbench = ["sim/tb.v"]       # optional: without a testbench the simulation is skipped
+# tb_top = "tb"                  # top module of the testbench
+# exclude = ["rtl/old_*.v"]      # files left out of sources / testbench (globs or folders)
+
+[program]
+cable = "auto"                    # JTAG adapter: auto-detect, or an openFPGALoader cable name (mkbus_gw1nz cables)
+
+%(pins_help)s[pins]
+"""
+
+
+def templates() -> list[tuple[str, str]]:
+    """(name, title) of the project templates, the empty project first."""
+    out = [(EMPTY, EMPTY_TITLE)]
+    for d in sorted(TEMPLATES.iterdir()):
+        if (d / "project.toml").exists():
+            rd = d / "README.md"
+            out.append((d.name, rd.read_text(encoding="utf-8").splitlines()[0].lstrip("# ") if rd.exists() else ""))
+    return out
 
 
 def _tc(args) -> Toolchain:
@@ -173,19 +201,31 @@ def cmd_cables(args) -> int:
 
 
 def cmd_templates(args) -> int:
-    for d in sorted(TEMPLATES.iterdir()):
-        if (d / "project.toml").exists():
-            desc = (d / "README.md").read_text(encoding="utf-8").splitlines()[0].lstrip("# ") if (d / "README.md").exists() else ""
-            print("  %-12s %s" % (d.name, desc))
+    for name, desc in templates():
+        print("  %-12s %s" % (name, desc))
     return 0
 
 
-def new_project(dest: Path, template: str, name: str | None = None) -> Path:
+def new_project(dest: Path, template: str | None, name: str | None = None) -> Path:
+    """Create a project: from a template (into a new or empty folder), or empty (template None / "empty":
+    project.toml only, also in a folder that already holds the design files)."""
+    dest = Path(dest).expanduser()
+    if template in (None, "", EMPTY):
+        if (dest / project.PROJECT_FILE).exists():
+            raise ProjectError("%s already has a %s: open it instead" % (dest, project.PROJECT_FILE))
+        if dest.exists() and not dest.is_dir():
+            raise ProjectError("%s is a file, not a folder" % dest)
+        dest.mkdir(parents=True, exist_ok=True)
+        text = _EMPTY_TOML % dict(name=json.dumps(name or dest.resolve().name, ensure_ascii=False),
+                                  pins_help=project._PINS_HELP)
+        (dest / project.PROJECT_FILE).write_text(text, encoding="utf-8")
+        return dest
     src = TEMPLATES / template
     if not (src / "project.toml").exists():
         raise ProjectError("unknown template %r (see `mkbus_gw1nz templates`)" % template)
     if dest.exists() and any(dest.iterdir()):
-        raise ProjectError("%s exists and is not empty" % dest)
+        raise ProjectError("%s exists and is not empty (a template needs a new folder; the empty project "
+                           "can go into a folder that has files)" % dest)
     shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns("build", "__pycache__"))
     name = name or dest.resolve().name
     toml = dest / "project.toml"
@@ -197,7 +237,11 @@ def new_project(dest: Path, template: str, name: str | None = None) -> Path:
 
 def cmd_new(args) -> int:
     dest = new_project(Path(args.dir), args.template, args.name)
-    print("created %s from template %s. Next:\n  cd %s\n  mkbus_gw1nz build" % (dest, args.template, dest))
+    if args.template == EMPTY:
+        print("created the empty project %s. Next: list your sources and the top module in %s, then\n"
+              "  cd %s\n  mkbus_gw1nz build" % (dest, dest / project.PROJECT_FILE, dest))
+    else:
+        print("created %s from template %s. Next:\n  cd %s\n  mkbus_gw1nz build" % (dest, args.template, dest))
     return 0
 
 
@@ -363,9 +407,10 @@ def parser() -> argparse.ArgumentParser:
     s = add("cables", cmd_cables, "list the JTAG adapters plugged in and the supported cables")
     s.add_argument("--all", action="store_true", help="list every cable openFPGALoader supports")
     add("templates", cmd_templates, "list project templates")
-    s = add("new", cmd_new, "create a project from a template")
+    s = add("new", cmd_new, "create a project (from a template, or empty)")
     s.add_argument("dir")
-    s.add_argument("-t", "--template", default="blinky")
+    s.add_argument("-t", "--template", default="blinky",
+                   help="template name (mkbus_gw1nz templates), or \"empty\": project.toml only (default: blinky)")
     s.add_argument("--name", help="project name (default: folder name)")
     s = add("pins", cmd_pins, "list the board pins usable in [pins]")
     s.add_argument("-p", "--project", help="mark the pins used by this project")
