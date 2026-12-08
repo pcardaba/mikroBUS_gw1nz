@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -128,14 +129,21 @@ def last_result(p: Project) -> dict:
         return {}
 
 
-def synth(p: Project, tc: Toolchain, log=print, verbose=False, trim: list[str] | None = None) -> Path:
+def _synth_command(p: Project, extra: list[str] = ()) -> str:
+    """The synth_gowin command of the build's Yosys script (extra: [oss] synth_gowin options)."""
+    return " ".join([SYNTH] + list(extra) + ["-top", p.top, "-json", p.rel(p.build_dir / "synth.json")])
+
+
+def synth(p: Project, tc: Toolchain, log=print, verbose=False, trim: list[str] | None = None,
+          extra: list[str] = ()) -> Path:
     """Yosys synthesis -> build/synth.json.  trim: commands that change the top level first (ports
-    without a pin removed, inputs tied: constraints.yosys_trim)."""
+    without a pin removed, inputs tied: constraints.yosys_trim).  extra: options added to synth_gowin."""
     out = p.build_dir / "synth.json"
     pre = "hierarchy -top %s; proc; %s; " % (p.top, "; ".join(trim)) if trim else ""
-    script = "%s; %s%s -top %s -json %s" % (sv.read_script(p, tc, top=p.top), pre, SYNTH, p.top, p.rel(out))
+    script = "%s; %s%s" % (sv.read_script(p, tc, top=p.top), pre, _synth_command(p, extra))
     log("[1/4] synthesis (Yosys%s): top module %s, %d source file(s)" % (", SystemVerilog reader slang" if sv.reader(p) == "slang" else "",
                                                                        p.top, len(p.sources)))
+    _log_extra(log, "synth_gowin", extra)
     errors = []
     rc = run(tc.yosys() + ["-q" if not verbose else "-v1", "-l", p.rel(p.build_dir / "yosys.log"), "-p", script],
              p.root, p.build_dir / "yosys.out", tc.env(), _quiet(log, errors) if not verbose else _keep(log, errors))
@@ -266,22 +274,29 @@ def sdc(p: Project, board: Board, netlist: Path, log=print) -> tuple[Path, timin
     return out, an
 
 
+def _pnr_args(p: Project, board: Board, netlist: Path, cst: Path, seed: int | None, sdc_file: Path | None) -> list[str]:
+    """The options the build gives nextpnr (the [oss] nextpnr options come after them)."""
+    args = ["--json", p.rel(netlist), "--write", p.rel(p.build_dir / "pnr.json"), "--device", board.device,
+            "--vopt", "family=" + board.family, "--vopt", "cst=" + p.rel(cst),
+            "--report", p.rel(p.build_dir / "report.json"),
+            "--timing-allow-fail"]              # a design too slow still gets its timing report (Timing page)
+    if sdc_file is not None:
+        args += ["--sdc", p.rel(sdc_file)]
+    if p.clock_mhz is not None:                 # old [clock] mhz: target of the clocks without constraint
+        args += ["--freq", "%g" % p.clock_mhz]
+    for v in board.nextpnr_vopt:
+        args += ["--vopt", v]
+    if seed is not None:
+        args += ["--seed", str(seed)]
+    return args
+
+
 def pnr(p: Project, board: Board, tc: Toolchain, netlist: Path, cst: Path, log=print, verbose=False,
-        seed: int | None = None, sdc_file: Path | None = None) -> Path:
+        seed: int | None = None, sdc_file: Path | None = None, extra: list[str] = ()) -> Path:
     out = p.build_dir / "pnr.json"
     log("[3/4] place and route (nextpnr): %s" % board.device)
-    cmd = tc.nextpnr() + ["--json", p.rel(netlist), "--write", p.rel(out), "--device", board.device,
-                          "--vopt", "family=" + board.family, "--vopt", "cst=" + p.rel(cst),
-                          "--report", p.rel(p.build_dir / "report.json"),
-                          "--timing-allow-fail"]        # a design too slow still gets its timing report (Timing page)
-    if sdc_file is not None:
-        cmd += ["--sdc", p.rel(sdc_file)]
-    if p.clock_mhz is not None:                 # old [clock] mhz: target of the clocks without constraint
-        cmd += ["--freq", "%g" % p.clock_mhz]
-    for v in board.nextpnr_vopt:
-        cmd += ["--vopt", v]
-    if seed is not None:
-        cmd += ["--seed", str(seed)]
+    _log_extra(log, "nextpnr", extra)
+    cmd = tc.nextpnr() + _pnr_args(p, board, netlist, cst, seed, sdc_file) + list(extra)
     errors = []                                 # (no -q: build/nextpnr.log keeps the timing reports)
     rc = run(cmd, p.root, p.build_dir / "nextpnr.log", tc.env(), _quiet(log, errors) if not verbose else _keep(log, errors))
     if rc or not out.exists():
@@ -289,9 +304,15 @@ def pnr(p: Project, board: Board, tc: Toolchain, netlist: Path, cst: Path, log=p
     return out
 
 
-def pack(p: Project, board: Board, tc: Toolchain, routed: Path, log=print) -> Path:
+def _pack_args(p: Project, board: Board, routed: Path, extra: list[str] = ()) -> list[str]:
+    """The arguments of gowin_pack: the build's options, the [oss] gowin_pack options, the output, the netlist."""
+    return ["-d", board.family] + board.pack_options + list(extra) + ["-o", p.rel(p.bitstream), p.rel(routed)]
+
+
+def pack(p: Project, board: Board, tc: Toolchain, routed: Path, log=print, extra: list[str] = ()) -> Path:
     log("[4/4] bitstream (Apicula gowin_pack)")
-    cmd = tc.gowin_pack() + ["-d", board.family] + board.pack_options + ["-o", p.rel(p.bitstream), p.rel(routed)]
+    _log_extra(log, "gowin_pack", extra)
+    cmd = tc.gowin_pack() + _pack_args(p, board, routed, extra)
     rc = run(cmd, p.root, p.build_dir / "pack.log", tc.env(), lambda l: "fastcrc" in l or log(l))
     if rc or not p.bitstream.exists():
         raise FlowError("bitstream generation failed, see build/pack.log")
@@ -342,18 +363,19 @@ def build(p: Project, board: Board, tc: Toolchain, log=print, verbose=False, see
                             "with the Gowin flow (Setup page, or --flow gowin), or exclude the file(s)" % names)
         log("note: %s ([gowin] files) is for the Gowin flow only: not used by this build" % names)
     t0 = time.time()
+    extra = tool_options(p.oss_options)        # [oss]: checked before anything runs
     res = BuildResult(seed=seed)
     clean_results(p)
     elab = elaborate(p, tc, log)               # the ports first: the pin map decides how the top level is synthesized
     pres = check_pins(p, board, constraints.port_bits(elab, p.top), log)
-    netlist = synth(p, tc, log, verbose, constraints.yosys_trim(pres, elab, p.top))
+    netlist = synth(p, tc, log, verbose, constraints.yosys_trim(pres, elab, p.top), extra.get("synth_gowin", []))
     cst = pins(p, board, netlist, pres, log)
     sdc_file, an = sdc(p, board, netlist, log)
     if p.clock_mhz is not None:
         log("  warning: [clock] mhz = %g in project.toml is an old setting: it is the target of the clocks without "
             "constraint (remove it on the Constraints page)" % p.clock_mhz)
-    routed = pnr(p, board, tc, netlist, cst, log, verbose, seed, sdc_file)
-    res.bitstream = pack(p, board, tc, routed, log)
+    routed = pnr(p, board, tc, netlist, cst, log, verbose, seed, sdc_file, extra.get("nextpnr", []))
+    res.bitstream = pack(p, board, tc, routed, log, extra.get("gowin_pack", []))
     nlog = p.build_dir / "nextpnr.log"
     log_text = nlog.read_text(encoding="utf-8", errors="replace") if nlog.exists() else ""
     res.utilization, res.fmax, res.unconstrained = read_report(p.build_dir / "report.json", log_text, an,
@@ -394,11 +416,155 @@ def build(p: Project, board: Board, tc: Toolchain, log=print, verbose=False, see
         unconstrained=res.unconstrained, timing_ok=res.timing_ok, seed=seed, time=time.time(),
         clocks=[dict(name=c.name, mhz=c.mhz, source=c.source, target=c.target, how=c.how, line=c.line) for c in an.clocks]),
         indent=1), encoding="utf-8")
-    save_result(p, res, timing.FLOW_OSS)
+    save_result(p, res, timing.FLOW_OSS, options=p.oss_options)
     if not res.timing_ok:
         log("TIMING FAILED: the bitstream is written, but the design may not work at this clock frequency")
     log("bitstream: %s  (%.1f s)" % (p.rel(res.bitstream), res.seconds))
     return res
+
+
+# ---------------------------------------------------------------------------------------------
+# extra options of the open-source tools ([oss] in project.toml, Tool options on the Build page)
+#
+# They are added to the options the build gives each tool.  The options that the build sets itself, that
+# another setting owns, or that would leave no bitstream / disable a function the board is wired for, are
+# refused with the reason (the rest is passed as written: the user knows the tool).
+
+_BUILD = "set by the build"
+_HELP = "not a build option (the Options button shows the help of the tool)"
+_ROUTED = "the build needs a placed and routed design to make the bitstream"
+
+TOOLS = {
+    "synth_gowin": dict(
+        label="Yosys synth_gowin", step="synthesis", example="-noalu -nowidelut -nolutram",
+        doc="options of the synth_gowin command (yosys -p \"help synth_gowin\")",
+        reserved={"-top": "the top module is set in the Project tab", "-json": _BUILD + " (build/synth.json)",
+                  "-family": _BUILD + " (gw1n for the GW1NZ-1)", "-run": "the build needs the whole synthesis script"}),
+    "nextpnr": dict(
+        label="nextpnr-himbaechel (gowin)", step="place and route", example="--placer-heap-alpha 0.2 --tmg-ripup",
+        doc="command-line options of nextpnr-himbaechel, and --vopt options of its Gowin architecture",
+        reserved={"--json": _BUILD, "--write": _BUILD, "--report": _BUILD + " (Timing page)", "--top": _BUILD,
+                  "--device": _BUILD + " (the FPGA of the board)", "--chipdb": _BUILD + " (the FPGA of the board)",
+                  "--sdc": "clocks are set on the Constraints page (SDC file)",
+                  "--freq": "clocks are set on the Constraints page (SDC file)",
+                  "--seed": "type the seed in the seed field next to the Build button",
+                  "--timing-allow-fail": "already given by the build (a design too slow still gets its timing report)",
+                  "--quiet": "the build reads the messages of nextpnr (clock names, timing)",
+                  "--pack-only": _ROUTED, "--no-pack": _ROUTED, "--no-place": _ROUTED, "--no-route": _ROUTED,
+                  "--help": _HELP, "--version": _HELP, "--test": _HELP, "--list-uarch": _HELP},
+        short={"q": "--quiet", "h": "--help", "V": "--version"}, valued="lo",
+        vopt={"family": _BUILD + " (the FPGA of the board)", "cst": _BUILD + " (pins: Pins page)", "help": _HELP}),
+    "gowin_pack": dict(
+        label="Apicula gowin_pack", step="bitstream", example="--compress",
+        doc="options of Apicula's gowin_pack",
+        reserved={"--device": _BUILD + " (the FPGA of the board)", "--output": _BUILD + " (build/<name>.fs)", "--help": _HELP,
+                  "--jtag_as_gpio": "the JTAG pins of this board are dedicated to programming (J5): as I/O, the FPGA "
+                                    "could only be reached again through the JTAGSEL_N jumper (J6)",
+                  "--done_as_gpio": "DONE drives the DONE / RLD LEDs of the board",
+                  "--ready_as_gpio": "READY is a configuration pin of the board, not a user pin",
+                  "--reconfign_as_gpio": "RECONFIG_N is wired to the RELOAD button of the board"},
+        short={"h": "--help", "d": "--device", "o": "--output"}, valued="dos"),
+}
+
+
+def _log_extra(log, tool: str, extra) -> None:
+    if extra:
+        log("  extra %s options ([oss] in project.toml): %s" % (tool, " ".join(shlex.quote(x) for x in extra)))
+
+
+def _split(tool: str, text: str) -> list[str]:
+    try:
+        return shlex.split(text)
+    except ValueError as e:                          # "No closing quotation"
+        raise FlowError("[oss] %s: %s in %r" % (tool, str(e).lower(), text))
+
+
+def _refused(tool: str, args: list[str]) -> list[str]:
+    """The problems of the extra options of one tool (empty: fine)."""
+    t = TOOLS[tool]
+    reserved, short, valued, vopt = t["reserved"], t.get("short", {}), t.get("valued", ""), t.get("vopt", {})
+    errors = []
+
+    def bad(opt, why):
+        errors.append("[oss] %s: %s: %s" % (tool, opt, why))
+
+    def check_vopt(value):
+        if value is None:
+            return
+        name = value.split("=", 1)[0]
+        if name in vopt:
+            bad("--vopt " + value, vopt[name])
+
+    if tool == "synth_gowin":                        # one command of a Yosys script: no separators, no quoting
+        for a in args:
+            if re.search(r"""[\s;#"'\\]""", a) or a.startswith("!"):
+                bad(a, "a synth_gowin option cannot hold spaces, quotes, ; or # (they would end the command)")
+            elif a in reserved:
+                bad(a, reserved[a])
+        return errors
+    for i, a in enumerate(args):
+        nxt = args[i + 1] if i + 1 < len(args) else None
+        if a.startswith("--") and len(a) > 2:
+            name = a.split("=", 1)[0]
+            # both tools accept an unambiguous beginning of a long option (--out for --output)
+            hit = next((r for r in reserved if r == name or (len(name) >= 4 and r.startswith(name))), None)
+            if hit:
+                bad(a, reserved[hit])
+            elif vopt and "--vopt".startswith(name) and len(name) >= 4:
+                check_vopt(a.split("=", 1)[1] if "=" in a else nxt)
+        elif a.startswith("-") and len(a) > 1 and not re.fullmatch(r"-[\d.]+", a):   # (not a negative number)
+            for k, c in enumerate(a[1:]):            # short options, possibly grouped (-cv)
+                if c in short:
+                    bad(a, reserved[short[c]])
+                    break
+                if c in valued:                      # the rest (or the next argument) is its value
+                    if c == "o" and vopt:
+                        check_vopt(a[k + 2:] or nxt)
+                    break
+    return errors
+
+
+def tool_options(opts: dict) -> dict[str, list[str]]:
+    """{tool: [arguments]} of the [oss] options ({tool: string}); FlowError listing every refused option."""
+    out, errors = {}, []
+    for tool, text in opts.items():
+        if tool not in TOOLS:
+            raise FlowError("[oss]: unknown tool %r (known: %s)" % (tool, ", ".join(TOOLS)))
+        args = _split(tool, text) if isinstance(text, str) else list(text)
+        errors += _refused(tool, args)
+        if args:
+            out[tool] = args
+    if errors:
+        raise FlowError("; ".join(errors))
+    return out
+
+
+def tool_commands(p: Project, board: Board, seed: int | None = None) -> dict[str, str]:
+    """{tool: the arguments the build gives it}, as the build runs them (for the Build page)."""
+    cst, sdc_file, netlist = p.build_dir / (p.name + ".cst"), p.build_dir / (p.name + ".sdc"), p.build_dir / "synth.json"
+    q = lambda args: " ".join(shlex.quote(a) for a in args)
+    return {"synth_gowin": _synth_command(p),
+            "nextpnr": "nextpnr-himbaechel " + q(_pnr_args(p, board, netlist, cst, seed, sdc_file)),
+            "gowin_pack": "gowin_pack " + q(_pack_args(p, board, p.build_dir / "pnr.json"))}
+
+
+def tool_help(tc: Toolchain, board: Board, tool: str, log=print) -> None:
+    """Print the options a tool accepts (Options button of the Build page)."""
+    if tool == "synth_gowin":
+        cmds = [tc.yosys() + ["-Q", "-p", "help synth_gowin"]]
+    elif tool == "nextpnr":
+        cmds = [tc.nextpnr() + ["--help"],
+                tc.nextpnr() + ["--device", board.device, "--vopt", "family=" + board.family, "--vopt", "help"]]
+    elif tool == "gowin_pack":
+        cmds = [tc.gowin_pack() + ["--help"]]
+    else:
+        raise FlowError("unknown tool %r (known: %s)" % (tool, ", ".join(TOOLS)))
+    log("%s: %s" % (TOOLS[tool]["label"], TOOLS[tool]["doc"]))
+    for cmd in cmds:
+        run(cmd, Path.cwd(), Path(_tmp_log("toolhelp.log")), tc.env(), log)   # (help may exit non-zero: not an error)
+    refused = sorted(TOOLS[tool]["reserved"]) + ["--vopt " + v for v in TOOLS[tool].get("vopt", {})]
+    log("refused in [oss] %s (set by the build, owned by another setting, or unsafe for the board): %s"
+        % (tool, ", ".join(refused)))
 
 
 # ---------------------------------------------------------------------------------------------

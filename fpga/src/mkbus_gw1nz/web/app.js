@@ -8,6 +8,7 @@ const S = {
   job: null, since: 0, polling: false, build: null, sim: null, prog: null,
   cables: null, cable: null, doctor: null, templates: null, editors: null, chk: null, lint: null,
   flow: "oss", flows: {}, gowin: null,          // build flow (open-source tools or Gowin EDA) and the Gowin setup
+  topt: { open: false, draft: null },           // Tool options of the Build page: [oss] in project.toml (draft: edited, not saved)
 };
 const isGowin = () => S.flow === "gowin";
 const FLOW_SHORT = { oss: "open-source tools", gowin: "Gowin EDA" };
@@ -96,6 +97,10 @@ async function run(action, extra = {}) {
     }
     if (["program", "flash"].includes(action) && S.project && S.project.timing_ok === false &&
         !confirm("This bitstream FAILED timing: some logic is slower than its clock, so the design may not work. " + action + " anyway?")) return;
+    if (action === "build" && !isGowin() && toolOptsDirty()) {
+      if (!confirm("The tool options have unsaved changes. Save them before the build?")) return;
+      if (!(await saveToolOpts())) return;
+    }
     if (S.tim && S.tim.dirty && action === "build") {
       if (!confirm("The timing constraints (SDC file) have unsaved changes. Save them before the build?")) return;
       await saveTiming();
@@ -165,6 +170,7 @@ async function refresh() {
     if (S.ip) resetIp();
     resetTiming();
     S.trep = { data: null, error: "", loading: false, open: {} };
+    S.topt = { open: false, draft: null };
   }
   if (changed || !S.dirty) await loadDraft();
   renderTop();
@@ -706,7 +712,50 @@ function viewBuild() {
   return `<div class="card"><h2>Build</h2><p class="muted small">${steps}</p>
     <div class="row"><button class="primary" data-run="build">Build</button>${flowSel}
     ${isGowin() ? "" : '<label style="margin:0">seed</label><input id="seed" type="number" style="width:90px" placeholder="auto" title="Another placement seed can help when timing fails">'}
-    <span class="spacer"></span><button class="small" data-openfile="build">Open build folder</button></div></div>${res}`;
+    <span class="spacer"></span><button class="small" data-openfile="build">Open build folder</button></div>
+    ${isGowin() ? '<p class="small muted">Gowin <code>set_option</code> values: <code>[gowin] options</code> in project.toml (e.g. <code>{ place_option = 2 }</code>).</p>' : toolOptsHTML()}</div>${res}`;
+}
+
+// Tool options: extra command-line options of each open-source tool, saved in project.toml [oss]
+const toolOptsSaved = () => (S.project && S.project.oss_options) || {};
+function toolOptsDraft() {
+  if (!S.topt.draft) S.topt.draft = Object.assign({}, toolOptsSaved());
+  return S.topt.draft;
+}
+function toolOptsDirty() {
+  if (!S.project || !S.topt.draft) return false;
+  const a = S.topt.draft, b = toolOptsSaved();
+  return (S.project.tools || []).some((t) => (a[t.key] || "").trim() !== (b[t.key] || "").trim());
+}
+function toolOptsHTML() {
+  const tools = S.project.tools || [], d = toolOptsDraft();
+  const used = tools.filter((t) => (toolOptsSaved()[t.key] || "").trim()).length;
+  const rows = tools.map((t, i) => `<div class="toolopt">
+      <label for="topt_${t.key}">[${[1, 3, 4][i] || "?"}/4] ${esc(t.step)}: <b>${esc(t.label)}</b></label>
+      <div class="row"><input type="text" id="topt_${t.key}" data-topt="${t.key}" class="mono" spellcheck="false" autocomplete="off"
+        value="${esc(d[t.key] || "")}" placeholder="e.g. ${esc(t.example)}">
+        <button class="small ghost" data-run="toolhelp" data-tool="${t.key}" title="Print the options of ${esc(t.label)} in the console">Options…</button></div>
+      <div class="small muted mono given" title="What the build gives this tool; your options are added after the build's own">${esc(t.given)}</div></div>`).join("");
+  return `<details class="doc" id="topt_d"${S.topt.open || used ? " open" : ""}>
+    <summary>Tool options${used ? ` <span class="pill">${used} set</span>` : ""} <span class="muted small" style="font-weight:normal">(advanced: extra command-line options for each tool)</span></summary>
+    <p class="small muted">Added to the options the build gives each tool (shown under each field), for this project
+      (<code>[oss]</code> in project.toml; <code>mkbus_gw1nz build</code> uses them too). Quote a value that has spaces.
+      Options that the build sets itself, that another setting owns (seed, clocks, pins), or that would disable a pin the
+      board needs (JTAG, DONE, RECONFIG_N) are refused when you save.</p>
+    ${rows}
+    <div class="row"><button id="topt_save"${toolOptsDirty() ? "" : " disabled"}>Save tool options</button>
+      <button id="topt_reset" class="ghost"${toolOptsDirty() ? "" : " disabled"}>Undo changes</button>
+      <span class="muted small">${toolOptsDirty() ? "unsaved changes" : ""}</span></div>
+  </details>`;
+}
+async function saveToolOpts() {
+  try {
+    S.project = await api("/api/project/save", { oss_options: S.topt.draft || {} });
+    S.topt.draft = null;
+    toast("Tool options saved: used by the next build");
+    render();
+    return true;
+  } catch (e) { toast(e.message, "e"); return false; }
 }
 
 // ---------------- simulate
@@ -949,11 +998,14 @@ document.addEventListener("click", async (ev) => {
     if (a === "setup_full" && !confirm("Download and install the OSS CAD Suite (0.6–0.75 GB)?")) return;
     const extra = {};
     if (a === "build" && $("#seed")) extra.seed = $("#seed").value;
+    if (a === "toolhelp") extra.tool = r.dataset.tool;
     if (["program", "flash", "detect"].includes(a)) extra.cable = ($("#cable") && $("#cable").value) || S.cable || "";
     run(a, extra);
     return;
   }
   if (t.id === "qbuild") { S.tab = "build"; render(); run("build"); return; }
+  if (t.id === "topt_save") { saveToolOpts(); return; }
+  if (t.id === "topt_reset") { S.topt.draft = null; render(); return; }
   if (t.id === "qprog") { run("program", { cable: S.cable || "" }); return; }
   if (t.id === "quit") {
     if (!confirm("Stop the cockpit?")) return;
@@ -1170,4 +1222,20 @@ window.addEventListener("DOMContentLoaded", async () => {
   } catch (e) {
     $("#view").innerHTML = `<div class="card"><div class="msg e">${esc(e.message)}</div></div>`;
   }
+});
+
+// Tool options (Build page): keep the draft across page updates, enable Save on the first change
+document.addEventListener("input", (ev) => {
+  const k = ev.target.dataset && ev.target.dataset.topt;
+  if (k === undefined) return;
+  const was = toolOptsDirty();
+  toolOptsDraft()[k] = ev.target.value;
+  if (was !== toolOptsDirty()) {
+    $("#topt_save").disabled = $("#topt_reset").disabled = !toolOptsDirty();
+    $("#topt_save").parentElement.querySelector("span").textContent = toolOptsDirty() ? "unsaved changes" : "";
+  }
+});
+document.addEventListener("toggle", (ev) => { if (ev.target.id === "topt_d") S.topt.open = ev.target.open; }, true);
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && ev.target.dataset && ev.target.dataset.topt !== undefined && toolOptsDirty()) saveToolOpts();
 });

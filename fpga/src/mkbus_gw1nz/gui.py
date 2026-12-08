@@ -222,9 +222,18 @@ class App:
                     testbench=raw.get("testbench", []), exclude=raw.get("exclude", []),
                     excluded=[dict(file=f, pattern=pat) for f, pat in sorted(p.excluded.items())],
                     problems=p.problems, warnings=p.warnings, tb_top=p.tb_top, clock_mhz=p.clock_mhz, sdc=p.sdc_name, cable=p.cable,
-                    reader=p.reader, reader_used=sv.reader(p),
+                    reader=p.reader, reader_used=sv.reader(p), oss_options=p.oss_options, tools=self.tools_view(p),
                     files=files, pins=p.pins, bitstream=p.rel(p.bitstream) if p.bitstream.exists() else None, timing_ok=timing_ok,
                     waves=[p.rel(w) for w in sorted(p.build_dir.glob("*.vcd"))] if p.build_dir.exists() else [])
+
+    def tools_view(self, p: project.Project) -> list:
+        """The open-source tools and the options the build gives them (Tool options of the Build page)."""
+        try:
+            given = flow.tool_commands(p, self.board)
+        except Exception:                         # (only text for the page: never stop the project from opening)
+            given = {}
+        return [dict(key=k, label=t["label"], step=t["step"], example=t["example"], given=given.get(k, ""))
+                for k, t in flow.TOOLS.items()]
 
     def timing_view(self, text: str | None = None) -> dict:
         """The SDC file (or a draft of it) checked against the design of the last source check."""
@@ -444,6 +453,9 @@ class App:
             cable = args.get("cable") or None
 
             return self.start(action, lambda log: (flow.detect(tc, cable, log=log), None)[1])
+        if action == "toolhelp":
+            tool = args.get("tool", "")
+            return self.start(action, lambda log: (flow.tool_help(tc, self.board, tool, log=log), None)[1])
         if action == "lint":
             p = self.need_project()
 
@@ -494,6 +506,10 @@ class App:
                     data.setdefault("project", {})[k] = body[k]
             if "gowin_files" in body:
                 data.setdefault("gowin", {})["files"] = body["gowin_files"]
+            if "oss_options" in body:                  # Tool options of the Build page, checked before they are written
+                opts = {k: str(v).strip() for k, v in (body["oss_options"] or {}).items() if str(v).strip()}
+                flow.tool_options(opts)
+                data["oss"] = opts
             if "clock_mhz" in body and body["clock_mhz"] is None:       # remove the old [clock] mhz
                 data.pop("clock", None)
             if "cable" in body:

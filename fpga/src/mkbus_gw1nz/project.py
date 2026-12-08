@@ -5,6 +5,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,6 +19,8 @@ PROJECT_FILE = "project.toml"
 DEFAULT_SDC = "timing.sdc"                # timing constraints (Constraints page), [timing] sdc = ... to change
 DEFAULT_CABLE = "auto"                    # detect the adapter plugged in (any openFPGALoader cable)
 VHDL_EXT = (".vhd", ".vhdl")              # read by the Gowin flow only (Yosys reads Verilog / SystemVerilog)
+# [oss]: extra command-line options of the open-source tools, one key per tool (checked by flow.tool_options)
+OSS_TOOLS = ("synth_gowin", "nextpnr", "gowin_pack")
 
 
 class ProjectError(Exception):
@@ -44,6 +47,7 @@ class Project:
     gowin_files: list = field(default_factory=list)    # [gowin] files: added to the Gowin project as they are
     gowin_options: dict = field(default_factory=dict)  # [gowin] options: set_option name -> value
     reader: str = "auto"                  # Yosys reader of the sources: auto | slang | yosys (see sv.py)
+    oss_options: dict = field(default_factory=dict)    # [oss]: tool -> extra options as written (string)
 
     def require_sources(self) -> None:
         """Raise ProjectError when the project cannot be checked or built yet."""
@@ -177,14 +181,14 @@ def load(path: Path | str = ".") -> Project:
         data = tomllib.loads((root / PROJECT_FILE).read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as e:
         raise ProjectError("%s: %s" % (root / PROJECT_FILE, e))
-    known = {"project", "clock", "timing", "program", "pins", "gowin"}
+    known = {"project", "clock", "timing", "program", "pins", "gowin", "oss"}
     extra = set(data) - known
     if extra:
         raise ProjectError("%s: unknown section(s) %s" % (PROJECT_FILE, ", ".join(sorted(extra))))
     # Problems in the file lists do not stop the loading (the cockpit must stay usable to fix them);
     # check / build / simulation refuse to run while there are some.
     p = _table(data, "project")
-    for section in ("clock", "timing", "program", "pins", "gowin"):
+    for section in ("clock", "timing", "program", "pins", "gowin", "oss"):
         _table(data, section)
     problems: list[str] = []
     if not p.get("sources"):
@@ -229,6 +233,20 @@ def load(path: Path | str = ".") -> Project:
                                                 for k, v in options.items()):
         raise ProjectError("%s: [gowin] options must be a table of set_option names and values, "
                            "e.g. { place_option = 2 }" % PROJECT_FILE)
+    # [oss]: extra options of the open-source tools (a string, or a list of strings: one option or value each)
+    oss = data.get("oss", {})
+    unknown = set(oss) - set(OSS_TOOLS)
+    if unknown:
+        raise ProjectError("%s: unknown key(s) in [oss]: %s (known: %s)" % (PROJECT_FILE, ", ".join(sorted(unknown)), ", ".join(OSS_TOOLS)))
+    oss_options = {}
+    for tool, v in oss.items():
+        if isinstance(v, list) and all(isinstance(x, str) for x in v):
+            v = " ".join(shlex.quote(x) for x in v)
+        if not isinstance(v, str):
+            raise ProjectError("%s: [oss] %s must be a string of command-line options, e.g. %s = \"--tmg-ripup\""
+                               % (PROJECT_FILE, tool, tool))
+        if v.strip():
+            oss_options[tool] = v.strip()
     return Project(
         root=root,
         name=str(p.get("name", root.name)),
@@ -248,6 +266,7 @@ def load(path: Path | str = ".") -> Project:
         gowin_files=gowin_files,
         gowin_options=dict(options),
         reader=reader,
+        oss_options=oss_options,
     )
 
 
@@ -308,6 +327,13 @@ def dumps(data: dict, pin_comments: dict | None = None) -> str:
             out.append("files = %s" % _val(gw["files"]))
         if gw.get("options"):
             out.append("options = %s" % _val(gw["options"]))
+    oss = {k: v for k, v in data.get("oss", {}).items() if v not in ("", [])}
+    if oss:
+        out += ["", "# Open-source flow only: extra command-line options of each tool, added to those the build gives",
+                "# (Build page, Tool options).  Keys: %s." % ", ".join(OSS_TOOLS), "[oss]"]
+        for k in OSS_TOOLS:
+            if k in oss:
+                out.append("%s = %s" % (k, _val(oss[k])))
     out += ["", _PINS_HELP.rstrip("\n"), "[pins]"]
     for port, entry in data.get("pins", {}).items():
         line = "%s = %s" % (_key(port), _val(entry))

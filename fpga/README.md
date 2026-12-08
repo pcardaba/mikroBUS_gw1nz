@@ -80,7 +80,8 @@ starts a small local server and opens the cockpit in your web browser:
 * **Build**: one click, with resource bars, timing and the first error line if something fails.
   A design too slow for its clock is still built (bitstream written), marked "timing FAILED", and
   programming it asks for a confirmation.  A selector chooses the tools (open-source or Gowin EDA)
-  when Gowin EDA is set up; the top bar always shows which ones build.
+  when Gowin EDA is set up; the top bar always shows which ones build.  "Tool options" (open-source
+  flow) adds your own command-line options to Yosys, nextpnr and gowin_pack (see "Tool options").
 * **Stop** (console bar): stops the tool that is running, e.g. a simulation whose testbench never
   calls `$finish`.
 * **Timing**: the results of the last build.  A verdict, then per clock the frequency needed and
@@ -204,6 +205,11 @@ cable = "auto"                  # detect the adapter, or an openFPGALoader cable
 files = ["constraints/extra.cst", "ip/**/*.v"]   # given to Gowin as they are
 options = { place_option = 2, vhdl_std = "vhd2008" }   # Gowin `set_option` values
 
+[oss]                           # optional, open-source flow only: extra options of each tool (see below)
+synth_gowin = "-noalu"
+nextpnr = "--placer-heap-alpha 0.2 --tmg-ripup"
+gowin_pack = "--compress"
+
 [pins]                          # top-level port = board pin
 clk   = "CLK"                   # 24.576 MHz oscillator
 rst_n = "RESET"                 # RESET button (active low)
@@ -255,6 +261,37 @@ cannot read some absolute paths, `/tmp` for example), and the cockpit lists and 
 that name.  In the cockpit, "Add files…" next to the sources and testbench lists picks a file, or
 every Verilog / VHDL file of a folder (written relative when the file is near the project, up to
 `../../../`, absolute otherwise).
+
+### Tool options (open-source flow)
+
+The build gives each open-source tool the options it needs for this board, and they stay.  `[oss]`
+adds your own options for the cases where you know a tool and want one of its options for a
+reason of your own: a placer setting when timing is tight, `-noalu` to compare resource use, and so on.
+In the cockpit: Build page, "Tool options".  It shows the options the build gives under each field,
+and an "Options…" button prints the tool's own help in the console.
+
+| key | tool (build step) | your options go |
+|---|---|---|
+| `synth_gowin` | Yosys `synth_gowin` command (1, synthesis) | after `synth_gowin -nodsp` |
+| `nextpnr` | `nextpnr-himbaechel` (3, place and route), `--vopt` included | after the build's options |
+| `gowin_pack` | Apicula `gowin_pack` (4, bitstream) | before the output file and the netlist |
+
+Each value is a command-line string (quote a value that has spaces; forward slashes in paths), or a
+list with one argument per element.  The build log and `build/build.json` record the options used.
+The build checks the options before it starts and refuses, with the reason:
+
+* options the build sets itself (netlist, output and report files, device, `--vopt family/cst`,
+  `-top`, `-json`, `-family`);
+* options that another setting owns: `--seed` (seed field, `build --seed`), `--sdc` / `--freq`
+  (Constraints page), the pins (Pins page);
+* options that would leave no bitstream (`--pack-only`, `--no-place`, `-run`...) or hide the messages
+  the build reads (`-q`);
+* `gowin_pack --jtag_as_gpio`, `--done_as_gpio`, `--ready_as_gpio`, `--reconfign_as_gpio`: these
+  pins drive the board's JTAG header, LEDs and RELOAD button.
+
+An abbreviated option name (for example `--out` for `--output`, which both tools accept) is checked
+in the same way.  Everything else is passed to the tool as written.  The Gowin flow does not
+read `[oss]`: its equivalent is `[gowin] options`.
 
 ### SystemVerilog
 
