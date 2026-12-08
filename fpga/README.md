@@ -29,6 +29,7 @@ Linux / macOS:
     fpga/mkbus_gw1nz new ~/fpga/blinky   # new project from the blinky template
     cd ~/fpga/blinky
     <repo>/fpga/mkbus_gw1nz build        # bitstream: build/blinky.fs
+    <repo>/fpga/mkbus_gw1nz gui          # the same in the graphical interface (cockpit)
 
 Windows (Command Prompt or PowerShell, from the repository folder):
 
@@ -36,6 +37,11 @@ Windows (Command Prompt or PowerShell, from the repository folder):
     fpga\mkbus_gw1nz.cmd new %USERPROFILE%\fpga\blinky
     cd %USERPROFILE%\fpga\blinky
     <repo>\fpga\mkbus_gw1nz.cmd build
+    <repo>\fpga\mkbus_gw1nz.cmd gui
+
+If you prefer to start from the graphical interface, run only the first line (install), then
+`fpga/mkbus_gw1nz gui` (Windows: `fpga\mkbus_gw1nz.cmd gui`) and create the project from a template on
+its Project page: see "Cockpit" below.
 
 Instead of the launcher you can activate the environment (`source fpga/.venv/bin/activate`, or
 `fpga\.venv\Scripts\activate` on Windows) and type `mkbus_gw1nz ...` anywhere.
@@ -115,9 +121,29 @@ install itself fails behind the proxy (pip), set `HTTPS_PROXY` as above.
 
 ## Cockpit (graphical interface)
 
-    fpga/mkbus_gw1nz gui              # Windows: fpga\mkbus_gw1nz.cmd gui
+Start it from a terminal, in the repository folder (or with the full path of the launcher, from any
+folder):
 
-starts a small local server and opens the cockpit in your web browser:
+    fpga/mkbus_gw1nz gui                       # Linux / macOS
+    fpga\mkbus_gw1nz.cmd gui                   # Windows (Command Prompt or PowerShell)
+    mkbus_gw1nz gui                            # if the environment is activated (see Quick start)
+
+It starts a small local server, prints its link and opens it in your default web browser:
+
+    mkbus_gw1nz cockpit: http://127.0.0.1:<port>/?k=<key>   (Ctrl+C to stop)
+
+Keep the terminal open while you work; **Ctrl+C** in it stops the cockpit (closing the browser tab does
+not).  Without a project folder it reopens the last project you used; with none yet, it opens on the
+Project page, where you create one from a template or open an existing folder.  Options:
+
+    fpga/mkbus_gw1nz gui ~/fpga/blinky         # open this project folder
+    fpga/mkbus_gw1nz gui --port 8080           # fixed port (default: any free port)
+    fpga/mkbus_gw1nz gui --no-browser          # do not open the browser: open the printed link yourself
+
+If the browser does not open (no default browser, remote session), copy the printed link, key
+included, into a browser on the same computer.
+
+The cockpit has these pages:
 
 * **Live source check**: every time a source file is added or saved, the cockpit checks it at once
   (syntax of each file with Yosys, then the whole design from the top module: missing modules,

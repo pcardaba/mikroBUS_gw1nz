@@ -23,8 +23,13 @@ The KiCad 9 project is at the repository root; `tools/` holds the scripts that g
 Apicula, openFPGALoader), installed with one command on Linux, Windows or macOS, with board-aware pin
 assignment and project templates:
 
-    python3 fpga/install.py
-    fpga/mkbus_gw1nz new my_blinky
+    python3 fpga/install.py --full       # Windows: python fpga\install.py --full
+    fpga/mkbus_gw1nz gui                 # Windows: fpga\mkbus_gw1nz.cmd gui
+
+`gui` opens the cockpit, a graphical interface in your web browser (create a project from a template,
+assign pins on a picture of the board, build, simulate, program); stop it with Ctrl+C in the terminal.
+Everything is also available from the command line (`fpga/mkbus_gw1nz new my_blinky`, `build`, ...).
+`--full` adds the programmer and the simulator; without it you get the core tools only.
 
 See [fpga/README.md](fpga/README.md).
 
