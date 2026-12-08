@@ -30,6 +30,7 @@ sources = []                     # Verilog / SystemVerilog (and VHDL, Gowin flow
 # testbench = ["sim/tb.v"]       # optional: without a testbench the simulation is skipped
 # tb_top = "tb"                  # top module of the testbench
 # exclude = ["rtl/old_*.v"]      # files left out of sources / testbench (globs or folders)
+# reader = "auto"                # Yosys reader: auto (slang, full SystemVerilog, when a source is .sv), slang, yosys
 
 [program]
 cable = "auto"                    # JTAG adapter: auto-detect, or an openFPGALoader cable name (mkbus_gw1nz cables)

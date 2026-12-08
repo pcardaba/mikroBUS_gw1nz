@@ -14,7 +14,7 @@ import threading
 from array import array
 from pathlib import Path
 
-from . import checks
+from . import checks, sv
 from .board import Board
 from .flow import FlowError, run
 from .project import Project
@@ -40,8 +40,12 @@ def _param_value(v: str) -> str:
 
 
 def display_name(name: str) -> str:
-    """$paramod\\uart_tx\\CLKS_PER_BIT=s32'0..011010101 -> uart_tx(CLKS_PER_BIT=213)."""
+    """$paramod\\uart_tx\\CLKS_PER_BIT=s32'0..011010101 -> uart_tx(CLKS_PER_BIT=213);
+    uart_tx$top.u_core.u_tx (SystemVerilog reader slang: one module per instance) -> uart_tx (u_core.u_tx)."""
     if not name.startswith("$paramod"):
+        base, sep, path = name.lstrip("\\").partition("$")
+        if sep and path:
+            return "%s (%s)" % (base, path.split(".", 1)[1] if "." in path else path)
         return name.lstrip("\\")
     parts = name.split("\\")
     base = parts[1] if len(parts) > 1 else name
@@ -86,11 +90,13 @@ def schematic(p: Project, tc: Toolchain) -> dict:
     p.build_dir.mkdir(parents=True, exist_ok=True)
     if out.exists():
         out.unlink()
-    srcs = " ".join('"%s"' % p.rel(s) for s in p.sources)
     # prep without "hierarchy -check": Gowin primitives (rPLL, ...) stay as boxes
-    script = ("read_verilog -sv %s; hierarchy -top %s; proc; opt_expr -keepdc; opt_clean; opt -noff -keepdc; "
+    read = sv.read_script(p, tc, top=p.top)
+    if sv.reader(p) == "slang":
+        read = read.replace("read_slang ", "read_slang --best-effort-hierarchy ", 1)     # (slang flattens by default)
+    script = ("%s; hierarchy -top %s; proc; opt_expr -keepdc; opt_clean; opt -noff -keepdc; "
               "wreduce -keepdc; peepopt; opt_clean; memory_collect; opt -noff -keepdc -fast; "
-              "write_json -compat-int %s" % (srcs, p.top, p.rel(out)))
+              "write_json -compat-int %s" % (read, p.top, p.rel(out)))
     lines: list[str] = []
     rc = run(tc.yosys() + ["-q", "-p", script], p.root, p.build_dir / "schematic.log", tc.env(), lines.append)
     if rc or not out.exists():
@@ -99,7 +105,8 @@ def schematic(p: Project, tc: Toolchain) -> dict:
         raise FlowError("cannot draw the design: %s" % (("%s:%s: %s" % (err["file"], err["line"], err["text"]))
                                                            if err else "see build/schematic.log"))
     net = json.loads(out.read_text())
-    names = {n: display_name(n) for n in net["modules"]}
+    # (blackboxes: the Gowin primitives given to the SystemVerilog reader slang are no sub-modules)
+    names = {n: display_name(n) for n, mod in net["modules"].items() if not mod.get("attributes", {}).get("blackbox")}
     prims = primitive_ports(tc)
     modules, children, too_big = {}, {}, []
     for n, mod in net["modules"].items():

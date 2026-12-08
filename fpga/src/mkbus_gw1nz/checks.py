@@ -1,6 +1,8 @@
 """Source checks while editing: syntax of each file, elaboration of the design, optional lint.
 
-* syntax: Yosys reads each source file alone (fast, about 0.2 s per file);
+* syntax: Yosys reads each source file alone (fast, about 0.2 s per file); with the SystemVerilog reader
+  slang (sv.py) the files are read together instead (a package used by a file lives in another one),
+  every module elaborated, and the messages are sorted back to their files;
 * testbenches (simulation code, which Yosys does not read): Icarus Verilog compiles them with the
   sources, when it is installed;
 * elaboration: Yosys reads all sources and builds the hierarchy from the top module: missing top,
@@ -18,7 +20,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from . import constraints, timing, vhdl
+from . import constraints, sv, timing, vhdl
 from .flow import FlowError, run, sim_library
 from .project import Project
 from .toolchain import Toolchain
@@ -88,17 +90,57 @@ def check_file(p: Project, tc: Toolchain, f: Path) -> list[dict]:
     return msgs
 
 
+def slang_hints(msgs: list[dict], also_known: set) -> list[dict]:
+    """slang reader: explain "unknown module" errors about modules defined outside the Verilog sources."""
+    for m in msgs:
+        u = re.match(r"unknown module '(\w+)'", m["text"])
+        if u and u[1].lower() in also_known:
+            m["text"] += (" (a VHDL entity or a Gowin IP core: the Gowin build reads it, the SystemVerilog reader slang "
+                          "cannot; to check the rest of the design here, set reader = \"yosys\" in [project])")
+    return msgs
+
+
+def _drop_generic(msgs: list[dict]) -> list[dict]:
+    """slang ends with "Design elaboration failed; see full log": not worth showing next to the real errors."""
+    generic = [m for m in msgs if m["file"] is None and m["kind"] == "error" and m["text"].startswith("Design elaboration failed")]
+    if generic and len(generic) < sum(m["kind"] == "error" for m in msgs):
+        return [m for m in msgs if m not in generic]
+    return msgs
+
+
+def check_together(p: Project, tc: Toolchain) -> dict:
+    """slang reader: {rel path: messages} of all the sources read together; messages about no source file
+    (e.g. "Design elaboration failed") go to the first one, unless another error tells more."""
+    rc, lines = _yosys(p, tc, sv.read_script(p, tc), "check_file.log")
+    msgs = _drop_generic(parse_yosys(lines))
+    own = [p.rel(f) for f in p.sources]
+    out: dict = {rel: [] for rel in own}
+    stray = []
+    for m in msgs:
+        if m["file"] in out:
+            out[m["file"]].append(m)
+        else:
+            stray.append(m)
+    if rc and not any(m["kind"] == "error" for m in msgs):
+        stray.append(dict(file=None, line=None, kind="error", text="Yosys (read_slang) could not read the sources "
+                          "(see build/check_file.log)"))
+    if own:
+        for m in stray:
+            m["file"] = m["file"] or own[0]
+            out[own[0]].append(m)
+    return out
+
+
 def elaborate(p: Project, tc: Toolchain, also_known: set = frozenset()) -> tuple[list[dict], dict | None]:
     """(messages, port bits or None) for the whole design from the top module.
     also_known: lower-case names of modules defined outside the Verilog sources (VHDL entities)."""
     out = p.build_dir / "elab.json"
     if out.exists():
         out.unlink()
-    srcs = " ".join('"%s"' % p.rel(s) for s in p.sources)
     # flatten: the timing constraints (Constraints page) look for nets and cells by hierarchical name
-    rc, lines = _yosys(p, tc, "read_verilog -sv %s; hierarchy -top %s; proc; flatten; write_json %s" % (srcs, p.top, p.rel(out)),
-                       "elab.log")
-    msgs = parse_yosys(lines)
+    rc, lines = _yosys(p, tc, "%s; hierarchy -top %s; proc; %s; write_json %s" % (sv.read_script(p, tc, top=p.top), p.top,
+                                                                               sv.flat(p), p.rel(out)), "elab.log")
+    msgs = slang_hints(_drop_generic(parse_yosys(lines)), also_known)
     if rc or not out.exists():
         if not any(m["kind"] == "error" for m in msgs):
             msgs.append(dict(file=None, line=None, kind="error", text="elaboration failed (see build/elab.log)"))
@@ -128,7 +170,7 @@ def check_testbench(p: Project, tc: Toolchain) -> list[dict] | None:
     except FlowError as e:
         return [dict(file=p.rel(p.testbench[0]), line=None, kind="error", text=str(e))]
     from .flow import sim_extra
-    files = [p.rel(f) for f in p.testbench + p.sources] + sim_extra(p, lib) + lib["files"]
+    files = [p.rel(f) for f in sv.package_order(p.testbench + p.sources)] + sim_extra(p, lib) + lib["files"]
     r = subprocess.run([exe, "-g2012", "-t", "null", "-s", p.tb_top] + [x for r_ in lib["roots"] for x in ("-s", r_)] + files,
                        cwd=p.root, env=tc.env(), capture_output=True, text=True, timeout=120)
     msgs = []
@@ -189,7 +231,7 @@ class Checker:
 
     def signature_of(self, p: Project, tools: str = timing.FLOW_OSS) -> tuple:
         """tools: what the messages depend on besides the files (tool_key: build flow, simulation models)."""
-        sig = [p.top, tools, tuple(sorted(p.excluded.items())), tuple(p.problems), tuple(p.warnings)]
+        sig = [p.top, tools, sv.reader(p), tuple(sorted(p.excluded.items())), tuple(p.problems), tuple(p.warnings)]
         for f, role in self.files(p):
             try:
                 st = f.stat()
@@ -201,6 +243,21 @@ class Checker:
     def run(self, p: Project, tc: Toolchain) -> dict:
         self.signature = self.signature_of(p, tool_key(tc.flow, tc.sim_models))
         gowin = tc.flow == timing.FLOW_GOWIN
+        together = None
+        if sv.reader(p) == "slang" and p.sources:          # one read of all the sources, again when any of them changes
+            stamps = []
+            for f in p.sources:
+                try:
+                    st = f.stat()
+                    stamps.append((p.rel(f), st.st_mtime_ns, st.st_size))
+                except OSError:
+                    stamps.append((p.rel(f), None, None))
+            key = ("slang", tuple(stamps))
+            if self.cache.get("*together*", (None,))[0] != key:
+                from . import ipcores
+                known = vhdl.all_entities(p.vhdl) | ipcores.modules(p)
+                self.cache["*together*"] = (key, {f: slang_hints(m, known) for f, m in check_together(p, tc).items()})
+            together = self.cache["*together*"][1]
         files = []
         for f, role in self.files(p):
             rel = p.rel(f)
@@ -223,9 +280,12 @@ class Checker:
                 files.append(dict(file=rel, role=role, ok=False, messages=[dict(file=rel, line=None, kind="error",
                                                                                  text="file not found")]))
                 continue
-            if self.cache.get(rel, (None,))[0] != stamp:
-                self.cache[rel] = (stamp, check_file(p, tc, f))
-            msgs = self.cache[rel][1]
+            if together is not None:
+                msgs = together.get(rel, [])
+            else:
+                if self.cache.get(rel, (None,))[0] != stamp:
+                    self.cache[rel] = (stamp, check_file(p, tc, f))
+                msgs = self.cache[rel][1]
             files.append(dict(file=rel, role=role, ok=not any(m["kind"] == "error" for m in msgs), messages=msgs))
         tb = [f for f in files if f["role"] == "testbench"]
         if tb:

@@ -192,6 +192,7 @@ sources = ["rtl/*.v"]           # Verilog / SystemVerilog files, globs allowed (
 exclude = ["rtl/old_*.v"]       # left out of sources / testbench (files, globs or folders; optional)
 testbench = ["sim/tb.v"]        # for `sim` (optional: without one the simulation is skipped)
 tb_top = "tb"
+reader = "auto"                 # SystemVerilog reader: auto (default), slang or yosys (see below)
 
 [timing]                        # optional: the default is timing.sdc
 sdc = "timing.sdc"              # timing constraints (SDC), see "Timing constraints"
@@ -231,6 +232,30 @@ cannot read some absolute paths, `/tmp` for example), and the cockpit lists and 
 that name.  In the cockpit, "Add files…" next to the sources and testbench lists picks a file, or
 every Verilog / VHDL file of a folder (written relative when the file is near the project, up to
 `../../../`, absolute otherwise).
+
+### SystemVerilog
+
+Yosys reads the sources (live check, schematic, open-source build) with one of two readers, chosen
+by `reader` in `[project]` (cockpit: Project tab, "SystemVerilog reader"):
+
+* `slang`: Yosys' `read_slang` ([yosys-slang](https://github.com/povik/yosys-slang), built into the
+  Yosys of both toolchains), a complete SystemVerilog 2017 front end: packages and `import pkg::*`
+  (in a module header, inside a module or at file level), `pkg::NAME`, typedefs, enums, packed
+  structs, interfaces, `always_ff` / `always_comb`, in any file order.
+* `yosys`: Yosys' built-in `read_verilog -sv`: Verilog 2005 and a subset of SystemVerilog (no
+  `import` in or before a module, no package types).
+* `auto` (default): `slang` when a source is a `.sv` file, `yosys` otherwise (the Verilog templates
+  and projects keep the reader they were made with; with `slang` they give the same bitstreams).
+
+With `slang` the live check reads all the sources together (a package and its users live in different
+files) and reports each message on its file; the Gowin primitives (`rPLL`, `OSCZ`, ...) are given to
+slang as black boxes generated from Yosys' cell library (`build/gowin_prims_bb.v`).  The tools that
+read the files in the order given (Icarus Verilog, Verilator, Gowin EDA) get the files that declare
+packages first, each after the packages it uses, whatever the order of `sources`.  With the Gowin
+flow, Gowin's synthesis reads the `.sv` files itself (SystemVerilog 2017 mode).  A SystemVerilog
+design that instantiates a VHDL entity or a Gowin IP core (Gowin flow) cannot be elaborated by
+slang: the Gowin build is not affected; `reader = "yosys"` checks the rest when the built-in reader
+understands the sources.
 
 A new project starts from a template or empty (`mkbus_gw1nz new <dir> -t empty`, or "empty" in the
 cockpit's New project card): the empty project is a `project.toml` with no source, no testbench and
@@ -448,8 +473,10 @@ checked against the SHA-256 published by its GitHub release.
 
 ## Limits
 
-* Languages: Verilog and the SystemVerilog subset that Yosys reads.  VHDL builds with the Gowin flow
-  only; the simulator (Icarus Verilog), the schematic and the live check read Verilog.
+* Languages: Verilog and SystemVerilog (synthesizable SystemVerilog 2017 through slang, see
+  "SystemVerilog"; Icarus Verilog simulates a smaller subset: no `unique case` checks, few classes).
+  VHDL builds with the Gowin flow only; the simulator (Icarus Verilog), the schematic and the live
+  check read Verilog / SystemVerilog.
 * The open-source tools come from reverse engineering (Project Apicula).  Logic, block RAM, I/O
   options and the PLL are supported; the PLL on the GW1NZ-1 is marked "untested" upstream, so the
   `pll_clock` template is experimental.  The timing report is an estimate: keep a margin.

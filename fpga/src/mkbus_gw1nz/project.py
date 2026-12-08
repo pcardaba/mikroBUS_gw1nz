@@ -43,6 +43,7 @@ class Project:
     vhdl: list = field(default_factory=list)       # VHDL files of the sources list: Gowin flow only
     gowin_files: list = field(default_factory=list)    # [gowin] files: added to the Gowin project as they are
     gowin_options: dict = field(default_factory=dict)  # [gowin] options: set_option name -> value
+    reader: str = "auto"                  # Yosys reader of the sources: auto | slang | yosys (see sv.py)
 
     def require_sources(self) -> None:
         """Raise ProjectError when the project cannot be checked or built yet."""
@@ -201,6 +202,12 @@ def load(path: Path | str = ".") -> Project:
     testbench = [f for f in testbench if f.resolve() not in excl]
     vhdl = [f for f in sources if f.suffix.lower() in VHDL_EXT]
     sources = [f for f in sources if f.suffix.lower() not in VHDL_EXT] if vhdl else sources
+    from . import sv
+    sources = sv.package_order(sources)          # SystemVerilog packages before the files that use them
+    reader = p.get("reader", "auto")
+    if reader not in sv.READERS:
+        raise ProjectError("%s: reader must be one of %s (Yosys reader of the sources: auto = slang when a source "
+                           "is a .sv file)" % (PROJECT_FILE, ", ".join('"%s"' % r for r in sv.READERS)))
     if not sources and not vhdl and p.get("sources") and not any(x.startswith("sources:") for x in problems):
         problems.append("every source file is excluded: include at least one again")
     sdc = str(data.get("timing", {}).get("sdc", DEFAULT_SDC))
@@ -240,6 +247,7 @@ def load(path: Path | str = ".") -> Project:
         vhdl=vhdl,
         gowin_files=gowin_files,
         gowin_options=dict(options),
+        reader=reader,
     )
 
 
@@ -278,9 +286,11 @@ def dumps(data: dict, pin_comments: dict | None = None) -> str:
     pin_comments = pin_comments or {}
     p = data.get("project", {})
     out = [_HEADER, "[project]"]
-    for k in ("name", "top", "sources", "testbench", "exclude", "tb_top"):
-        if k in p and p[k] not in ("", []):
-            out.append("%s = %s%s" % (k, _val(p[k]), "      # left out of sources / testbench" if k == "exclude" else ""))
+    notes = {"exclude": "      # left out of sources / testbench",
+             "reader": "      # SystemVerilog reader: auto (slang for .sv sources), slang, yosys (built-in)"}
+    for k in ("name", "top", "sources", "testbench", "exclude", "tb_top", "reader"):
+        if k in p and p[k] not in ("", []) and not (k == "reader" and p[k] == "auto"):
+            out.append("%s = %s%s" % (k, _val(p[k]), notes.get(k, "")))
     if data.get("timing", {}).get("sdc"):
         out += ["", "[timing]", "sdc = %s   # timing constraints (Constraints page)" % _val(str(data["timing"]["sdc"]))]
     if data.get("clock", {}).get("mhz") is not None:          # old setting, kept until removed (Constraints page)

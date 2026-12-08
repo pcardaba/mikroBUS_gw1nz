@@ -40,7 +40,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import constraints, settings, timing, vhdl
+from . import constraints, settings, sv, timing, vhdl
 from .board import Board
 from .project import Project
 from .toolchain import IS_WINDOWS, ToolError
@@ -454,11 +454,11 @@ def design_ports(p: Project, tc, work: Path, log=print) -> tuple[dict | None, di
         return None, None
     out = work / "elab.json"
     out.unlink(missing_ok=True)
-    srcs = " ".join('"%s"' % p.rel(s) for s in p.sources)
     lines: list[str] = []
     try:
-        rc = flow.run(tc.yosys() + ["-q", "-p", "read_verilog -sv %s; hierarchy -top %s; proc; flatten; write_json %s"
-                                    % (srcs, p.top, p.rel(out))], p.root, work / "elab.log", tc.env(), lines.append)
+        rc = flow.run(tc.yosys() + ["-q", "-p", "%s; hierarchy -top %s; proc; %s; write_json %s"
+                                    % (sv.read_script(p, tc, top=p.top), p.top, sv.flat(p), p.rel(out))], p.root, work / "elab.log",
+                      tc.env(), lines.append)
     except (flow.FlowError, ToolError):
         rc = 1
     if rc or not out.exists():
@@ -484,9 +484,9 @@ def crossing_netlist(p: Project, tc, work: Path) -> str:
     files = p.sources + [f for f in p.gowin_files if f.suffix.lower() in (".v", ".sv")]
     if not files:
         return "no Verilog source"
-    srcs = " ".join('"%s"' % p.rel(s) for s in files)
     try:
-        rc = flow.run(tc.yosys() + ["-q", "-p", "read_verilog -sv %s; %s -top %s -json %s" % (srcs, flow.SYNTH, p.top, p.rel(out))],
+        rc = flow.run(tc.yosys() + ["-q", "-p", "%s; %s -top %s -json %s" % (sv.read_script(p, tc, files, top=p.top), flow.SYNTH,
+                                                                             p.top, p.rel(out))],
                       p.root, work / "yosys_crossings.log", tc.env(), lambda line: None)
     except (flow.FlowError, ToolError) as e:
         return str(e)

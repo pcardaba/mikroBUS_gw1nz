@@ -13,7 +13,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import constraints, timing
+from . import constraints, sv, timing
 from .board import Board
 from .project import Project
 from .toolchain import Toolchain, ToolError
@@ -130,9 +130,9 @@ def last_result(p: Project) -> dict:
 
 def synth(p: Project, tc: Toolchain, log=print, verbose=False) -> Path:
     out = p.build_dir / "synth.json"
-    srcs = " ".join('"%s"' % p.rel(s) for s in p.sources)
-    script = "read_verilog -sv %s; %s -top %s -json %s" % (srcs, SYNTH, p.top, p.rel(out))
-    log("[1/4] synthesis (Yosys): top module %s, %d source file(s)" % (p.top, len(p.sources)))
+    script = "%s; %s -top %s -json %s" % (sv.read_script(p, tc, top=p.top), SYNTH, p.top, p.rel(out))
+    log("[1/4] synthesis (Yosys%s): top module %s, %d source file(s)" % (", SystemVerilog reader slang" if sv.reader(p) == "slang" else "",
+                                                                       p.top, len(p.sources)))
     errors = []
     rc = run(tc.yosys() + ["-q" if not verbose else "-v1", "-l", p.rel(p.build_dir / "yosys.log"), "-p", script],
              p.root, p.build_dir / "yosys.out", tc.env(), _quiet(log, errors) if not verbose else _keep(log, errors))
@@ -157,8 +157,7 @@ def ports(p: Project, tc: Toolchain, log=print) -> dict:
     out = p.build_dir / "ports.json"
     if out.exists():
         out.unlink()
-    srcs = " ".join('"%s"' % p.rel(s) for s in p.sources)
-    script = "read_verilog -sv %s; hierarchy -top %s; proc; write_json %s" % (srcs, p.top, p.rel(out))
+    script = "%s; hierarchy -top %s; proc; write_json %s" % (sv.read_script(p, tc, top=p.top), p.top, p.rel(out))
     lines = []
     rc = run(tc.yosys() + ["-q", "-p", script], p.root, p.build_dir / "ports.log", tc.env(), lines.append)
     if rc or not out.exists():
@@ -441,7 +440,7 @@ def simulate(p: Project, tc: Toolchain, log=print) -> Path | None:
         raise FlowError("Icarus Verilog not found: run `mkbus_gw1nz setup --full` (or install iverilog)")
     p.build_dir.mkdir(parents=True, exist_ok=True)
     lib = sim_library(tc, p.build_dir)
-    files = [p.rel(f) for f in p.testbench + p.sources] + sim_extra(p, lib) + lib["files"]
+    files = [p.rel(f) for f in sv.package_order(p.testbench + p.sources)] + sim_extra(p, lib) + lib["files"]
     simbin = p.build_dir / "sim.vvp"
     started = time.time()
     log("simulation (Icarus Verilog): %s, primitives: %s" % (p.tb_top, lib["label"]))

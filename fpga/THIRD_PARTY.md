@@ -11,6 +11,7 @@ under CERN-OHL-P-2.0: see "License" in the main [README](../README.md#license).)
 |---|---|---|---|---|
 | Yosys (YoWASP build) | synthesis | ISC | github.com/YosysHQ/yosys, pypi.org/project/yowasp-yosys | core |
 | nextpnr-himbaechel, Gowin (YoWASP build) | place and route | ISC | github.com/YosysHQ/nextpnr, pypi.org/project/yowasp-nextpnr-himbaechel-gowin | core |
+| slang, yosys-slang (inside the Yosys builds above and of the OSS CAD Suite) | SystemVerilog reader (`read_slang`) | MIT (slang), ISC (yosys-slang) | github.com/MikePopoloski/slang, github.com/povik/yosys-slang | core |
 | Project Apicula (Apycula) | bitstream, PLL calculator | MIT | github.com/YosysHQ/apicula | core |
 | YoWASP runtime, wasmtime-py | run the WebAssembly tools | ISC; Apache-2.0 WITH LLVM-exception | pypi.org | core |
 | netlistsvg (browser bundle, including lodash, ajv, sax, uri-js and Node shims: MIT, ISC, BSD-2-Clause) | schematic drawing in the cockpit | MIT | github.com/nturley/netlistsvg, npm package netlistsvg | core |

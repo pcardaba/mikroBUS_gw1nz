@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, blocks, cables, checks, constraints, editor, flow, gowin, ipcores, project, settings, timing, timing_report, toolchain, views
+from . import __version__, blocks, cables, checks, constraints, editor, flow, gowin, ipcores, project, settings, sv, timing, timing_report, toolchain, views
 from .board import Board
 from .flow import FlowError
 from .project import ProjectError
@@ -222,6 +222,7 @@ class App:
                     testbench=raw.get("testbench", []), exclude=raw.get("exclude", []),
                     excluded=[dict(file=f, pattern=pat) for f, pat in sorted(p.excluded.items())],
                     problems=p.problems, warnings=p.warnings, tb_top=p.tb_top, clock_mhz=p.clock_mhz, sdc=p.sdc_name, cable=p.cable,
+                    reader=p.reader, reader_used=sv.reader(p),
                     files=files, pins=p.pins, bitstream=p.rel(p.bitstream) if p.bitstream.exists() else None, timing_ok=timing_ok,
                     waves=[p.rel(w) for w in sorted(p.build_dir.glob("*.vcd"))] if p.build_dir.exists() else [])
 
@@ -485,7 +486,7 @@ class App:
         if path == "/api/project/save" and method == "POST":
             p = self.need_project()
             data = json.loads(json.dumps(p.raw))
-            for k in ("name", "top", "sources", "testbench", "exclude", "tb_top"):
+            for k in ("name", "top", "sources", "testbench", "exclude", "tb_top", "reader"):
                 if k in body:
                     data.setdefault("project", {})[k] = body[k]
             if "gowin_files" in body:

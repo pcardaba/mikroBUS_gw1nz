@@ -289,6 +289,12 @@ function viewProject() {
         <div><label>Clocks</label><div style="padding:6px 0"><a href="#" data-goto="constraints">Constraints page</a>
           <span class="small muted">(${esc(p.sdc)})</span></div></div>
         <div><label>Testbench top module</label><input id="p_tbtop" value="${esc(p.tb_top)}"></div>
+        <div><label>SystemVerilog reader</label><select id="p_reader" style="width:100%" title="How Yosys reads the sources (live check, schematic, open-source build).
+slang: full SystemVerilog (packages, imports, interfaces, structs), files in any order.
+built-in: Yosys read_verilog, Verilog and a subset of SystemVerilog.
+auto: slang when a source is a .sv file, else built-in.">${
+          [["auto", `auto (${p.reader_used === "slang" ? "slang" : "built-in"})`], ["slang", "slang"], ["yosys", "built-in"]]
+            .map(([k, l]) => `<option value="${k}"${p.reader === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>
       </div>
       <div class="row" style="margin-top:8px"><label style="margin:0;flex:1">Sources (one file or glob per line, relative to the project folder or absolute:
         files outside the project folder are fine, e.g. <span class="mono">../common/uart.v</span>)</label><span class="spacer"></span>
@@ -1002,6 +1008,7 @@ document.addEventListener("click", async (ev) => {
     try {
       await api("/api/project/save", { name: $("#p_name").value.trim(), top: $("#p_top").value.trim(),
         tb_top: $("#p_tbtop").value.trim(), sources: lines("#p_src"), testbench: lines("#p_tb"), exclude: lines("#p_excl"),
+        reader: $("#p_reader").value,
         gowin_files: lines("#p_gwfiles") });
       toast("Settings saved");
       S.bits = null; S.bitsError = "";
