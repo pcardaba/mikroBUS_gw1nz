@@ -221,19 +221,25 @@ def oss_cad_platform() -> str:
     return "linux-" + arch
 
 
-def install_oss_cad(force: bool = False, log=print) -> Path:
-    plat = oss_cad_platform()
-    dest = tools_dir()
-    root = dest / "oss-cad-suite"
-    stamp = root / ".mkbus_release"
-    if root.exists() and not force:
-        if stamp.exists() and stamp.read_text().strip() == OSS_CAD_DATE:
-            log("OSS CAD Suite %s already installed in %s" % (OSS_CAD_DATE, root))
-            return root
-        log("replacing the OSS CAD Suite in %s with release %s" % (root, OSS_CAD_DATE))
-    url = OSS_CAD_URL.format(date=OSS_CAD_DATE, plat=plat, nodash=OSS_CAD_DATE.replace("-", ""))
-    dest.mkdir(parents=True, exist_ok=True)
-    archive = dest / url.rsplit("/", 1)[1]
+def oss_cad_url(plat: str | None = None) -> str:
+    plat = plat or oss_cad_platform()
+    return OSS_CAD_URL.format(date=OSS_CAD_DATE, plat=plat, nodash=OSS_CAD_DATE.replace("-", ""))
+
+
+def oss_cad_archive(plat: str | None = None) -> Path:
+    """Where `setup --full` looks for the archive before downloading it."""
+    return tools_dir() / oss_cad_url(plat).rsplit("/", 1)[1]
+
+
+def _sha256_file(path: Path) -> str:
+    sha = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            sha.update(chunk)
+    return sha.hexdigest()
+
+
+def _download_oss_cad(url: str, archive: Path, plat: str, log) -> None:
     log("downloading %s" % url)
     sha = hashlib.sha256()
     try:
@@ -254,10 +260,37 @@ def install_oss_cad(force: bool = False, log=print) -> Path:
                     last = pct
     except (OSError, urllib.error.URLError) as e:
         archive.unlink(missing_ok=True)
-        raise ToolError("download failed (%s); check the network and run the command again" % e)
+        raise ToolError("download failed (%s).  Check the network (behind a proxy: set HTTPS_PROXY) and run "
+                        "the command again, or download the file yourself (browser, curl) and save it as\n"
+                        "  %s\nthe next run then uses it instead of downloading:\n  %s" % (e, archive, url))
     if sha.hexdigest() != OSS_CAD_SHA256[plat]:
         archive.unlink()
         raise ToolError("checksum mismatch for %s: download corrupted or release changed" % archive.name)
+
+
+def install_oss_cad(force: bool = False, log=print) -> Path:
+    plat = oss_cad_platform()
+    dest = tools_dir()
+    root = dest / "oss-cad-suite"
+    stamp = root / ".mkbus_release"
+    if root.exists() and not force:
+        if stamp.exists() and stamp.read_text().strip() == OSS_CAD_DATE:
+            log("OSS CAD Suite %s already installed in %s" % (OSS_CAD_DATE, root))
+            return root
+        log("replacing the OSS CAD Suite in %s with release %s" % (root, OSS_CAD_DATE))
+    url = oss_cad_url(plat)
+    dest.mkdir(parents=True, exist_ok=True)
+    archive = oss_cad_archive(plat)
+    if archive.is_file():
+        # Archive placed there by hand (e.g. downloaded with curl behind a proxy): no download,
+        # but the same checksum.  A wrong file is left alone so the user sees what to replace.
+        log("using %s (already present: no download)" % archive)
+        digest = _sha256_file(archive)
+        if digest != OSS_CAD_SHA256[plat]:
+            raise ToolError("checksum mismatch for %s (SHA-256 %s, expected %s): incomplete or wrong file; "
+                            "delete it and download it again from %s" % (archive, digest, OSS_CAD_SHA256[plat], url))
+    else:
+        _download_oss_cad(url, archive, plat, log)
     log("checksum OK, extracting (this takes a while)...")
     if root.exists():
         shutil.rmtree(root)

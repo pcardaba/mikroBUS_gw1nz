@@ -43,12 +43,75 @@ Instead of the launcher you can activate the environment (`source fpga/.venv/bin
 The first build takes a minute longer: the core tools are WebAssembly programs, compiled for your
 machine on first use.  Then a small design builds in a few seconds.
 
-To program the board, and to simulate, add the optional tools:
+To program the board, and to simulate, you need more tools: do the full install below.
 
-    python3 fpga/install.py --full       # OSS CAD Suite: download 0.6-0.75 GB, 2.5 GB on disk
+### Full install (recommended)
 
-On Linux you can instead `sudo apt install openfpgaloader iverilog gtkwave`.
-`mkbus_gw1nz doctor` shows what is installed and whether the JTAG adapter is seen.
+The core install builds bitstreams, but cannot load them into the board or simulate.  The full install
+adds the [OSS CAD Suite](https://github.com/YosysHQ/oss-cad-suite-build): native Yosys, nextpnr and
+Apicula (faster than the WebAssembly ones), openFPGALoader (programming), Icarus Verilog (simulation),
+GTKWave and Surfer (waveforms).  **Do it unless these tools are already installed on your computer**
+(`mkbus_gw1nz doctor` tells you).  The release is pinned (date in `src/mkbus_gw1nz/toolchain.py`,
+`OSS_CAD_DATE`) and was tested with this board's flow.  No administrator rights are needed.
+
+Linux / macOS:
+
+    python3 fpga/install.py --full       # download 0.6-0.75 GB, 2.5 GB on disk
+
+Windows:
+
+    python fpga\install.py --full
+
+It installs the core tools first if needed, then the OSS CAD Suite into `fpga/.tools/oss-cad-suite/`
+(the `MKBUS_TOOLS_DIR` environment variable chooses another folder).  The download is checked against
+the SHA-256 of the release.  Running it again does nothing if the pinned release is already installed;
+`fpga/mkbus_gw1nz setup --full --force` reinstalls it.  The cockpit's Setup page has the same
+function (button "Install OSS CAD Suite").  Then:
+
+    fpga/mkbus_gw1nz doctor              # what is installed, and whether the JTAG adapter is seen
+
+On Linux you can instead `sudo apt install openfpgaloader iverilog gtkwave` (Debian's versions, not
+the tested ones) and keep the core install.
+
+#### If the download fails (proxy, firewall)
+
+The installer uses Python's own downloader.  Behind a proxy, first try giving it the proxy address
+(Python and pip both read these variables):
+
+    export HTTPS_PROXY=http://proxy.example.com:8080     # Linux / macOS
+    set HTTPS_PROXY=http://proxy.example.com:8080        # Windows Command Prompt
+
+If it still fails, download the archive yourself (browser, `curl`, `wget`) and put it in the tools
+folder **under its original name**: the installer finds it there, checks its SHA-256 and installs it
+without downloading anything.  When the download fails, the error message gives the exact URL and the
+exact path for your computer.  For the pinned release 2026-12-05:
+
+| Computer | File |
+|---|---|
+| Linux x64 | `oss-cad-suite-linux-x64-20261205.tgz` |
+| Linux ARM64 | `oss-cad-suite-linux-arm64-20261205.tgz` |
+| macOS Apple silicon | `oss-cad-suite-darwin-arm64-20261205.tgz` |
+| macOS Intel | `oss-cad-suite-darwin-x64-20261205.tgz` |
+| Windows x64 | `oss-cad-suite-windows-x64-20261205.tgz` |
+
+from `https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-05/<file>`.
+Example on Linux x64, from the repository folder (`-L` follows GitHub's redirect; add
+`--proxy http://proxy.example.com:8080` if needed):
+
+    mkdir -p fpga/.tools
+    curl -L -o fpga/.tools/oss-cad-suite-linux-x64-20261205.tgz \
+      https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-05/oss-cad-suite-linux-x64-20261205.tgz
+    python3 fpga/install.py --full
+
+Windows x64 (Command Prompt; `curl.exe` comes with Windows 10 and 11):
+
+    mkdir fpga\.tools
+    curl.exe -L -o fpga\.tools\oss-cad-suite-windows-x64-20261205.tgz https://github.com/YosysHQ/oss-cad-suite-build/releases/download/2026-12-05/oss-cad-suite-windows-x64-20261205.tgz
+    python fpga\install.py --full
+
+A file with the wrong checksum (download cut short, other release) is refused and left in place:
+delete it and download it again.  After a successful install the archive is deleted.  If the core
+install itself fails behind the proxy (pip), set `HTTPS_PROXY` as above.
 
 ## Cockpit (graphical interface)
 
@@ -563,6 +626,8 @@ checked against the SHA-256 published by its GitHub release.
   flow is tested with a stand-in for `gw_sh` (Linux / macOS) and report excerpts in `tests/data/`; with
   the real tools: `MKBUS_TEST_GOWIN=<setup script> python -m unittest discover -s fpga/tests`.
 * Updating the OSS CAD Suite: set `OSS_CAD_DATE` and the five SHA-256 digests in `toolchain.py`
-  (from the GitHub release page or `api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/tags/<date>`).
+  (from the GitHub release page or `api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/tags/<date>`),
+  and the release date in "Full install" / "If the download fails" above (file names, URLs).
+  Since 2026-12-08 the releases have no `darwin-x64` (Intel Mac) archive any more.
 
 Licences of the tools and trademark notes: [THIRD_PARTY.md](THIRD_PARTY.md).
