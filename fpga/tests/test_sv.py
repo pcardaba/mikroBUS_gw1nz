@@ -137,7 +137,7 @@ class SlangTest(unittest.TestCase):
             core.write_text(core.read_text().replace("leds.beat = cnt[7];", "leds.beat = cnt[7] ^ nosuch;"))
             r = c.run(project.load(d), tc)
             bad = {f["file"]: f for f in r["files"]}
-            self.assertFalse(bad["rtl/a_core.sv"]["ok"])
+            self.assertFalse(bad["rtl/a_core.sv"]["ok"], r["files"])
             self.assertEqual(bad["rtl/a_core.sv"]["messages"][0]["line"], 12)
             self.assertIn("nosuch", bad["rtl/a_core.sv"]["messages"][0]["text"])
             self.assertTrue(bad["rtl/types_pkg.sv"]["ok"] and bad["rtl/a_top.sv"]["ok"])

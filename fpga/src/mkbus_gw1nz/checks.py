@@ -16,6 +16,7 @@ Messages: {"file", "line", "kind": "error" | "warning", "text"}.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -48,6 +49,8 @@ def parse_yosys(lines: list[str]) -> list[dict]:
             out.append(dict(file=at["file"] if at else None, line=int(at["line"]) if at else None,
                             kind="error" if m["kind"] == "ERROR" else "warning", text=m["text"].strip()))
     for m in out:                                   # `\name' (Yosys escaped identifier) -> `name`
+        if m["file"]:                               # (native Windows tools may write rtl\a.sv)
+            m["file"] = m["file"].replace("\\", "/")
         m["text"] = re.sub(r"`\\?([^'`]*)'", r"`\1`", m["text"])
     # Yosys repeats the first error at the end of the log: keep each message once
     seen, uniq = set(), []
@@ -115,9 +118,15 @@ def check_together(p: Project, tc: Toolchain) -> dict:
     msgs = _drop_generic(parse_yosys(lines))
     own = [p.rel(f) for f in p.sources]
     out: dict = {rel: [] for rel in own}
+
+    def key(name):                                  # the same file, however the tool writes its name
+        return os.path.normcase(os.path.abspath(os.path.join(str(p.root), name)))
+
+    index = {key(rel): rel for rel in own}
     stray = []
     for m in msgs:
-        if m["file"] in out:
+        if m["file"] and key(m["file"]) in index:
+            m["file"] = index[key(m["file"])]
             out[m["file"]].append(m)
         else:
             stray.append(m)
