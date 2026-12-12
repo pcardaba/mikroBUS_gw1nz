@@ -135,7 +135,7 @@ async function poll() {
 async function jobDone(j) {
   if (j.action === "build") S.build = j;
   if (j.action === "sim") S.sim = j;
-  if (["program", "flash", "detect"].includes(j.action)) S.prog = j;
+  if (["program", "flash", "erase", "detect"].includes(j.action)) S.prog = j;
   if (j.action === "setup_full") S.doctor = null;
   if (j.action === "lint") S.lint = j;
   if (j.action === "build") { S.trep.data = null; S.trep.error = ""; S.chip.data = null; S.chip.error = ""; S.blk.data = null; S.mem.est = null; }
@@ -822,9 +822,11 @@ sudo udevadm control --reload-rules &amp;&amp; sudo udevadm trigger</pre>`;
       <div class="row" style="margin-top:10px">
         <button class="primary" data-run="program"${p.bitstream ? "" : " disabled"} title="Fast; lost at power-off">Program SRAM</button>
         <button data-run="flash"${p.bitstream ? "" : " disabled"} title="Kept after power-off and loaded by the RELOAD button">Write flash</button>
+        <button data-run="erase" title="Erase SRAM and flash: blank at power-up, back to SRAM-only work">Erase flash</button>
         <button data-run="detect" title="Read the FPGA ID over JTAG (checks the wiring)">Detect FPGA</button></div>
       ${res}
       <p class="small muted">SRAM: loaded at once, lost at power-off. Flash: loaded at every power-up and by the RELOAD button.
+      Erase flash: clears both, the FPGA stays blank at power-up (DONE LED off); then work with Program SRAM only.
       If a design ever blocks JTAG, fit the J6 jumper and power-cycle.</p></div>
     <div class="card"><h2>Wiring (J5)</h2>
       <p class="small">J5 has the Gowin download cable pinout (2x5, 2.54 mm); other adapters connect with flying wires, 3.3 V I/O:</p>
@@ -868,7 +870,7 @@ function viewSetup() {
       <p class="small">Adds the programmer (openFPGALoader), the simulator (Icarus Verilog), waveform viewers (GTKWave, Surfer) and native,
       faster synthesis tools. Download 0.6–0.75 GB (checked with SHA-256), about 2.5 GB on disk, no administrator rights.</p>
       ${d.oss ? '<p class="ok">Installed.</p>' : `<button class="primary" data-run="setup_full">Install OSS CAD Suite ${esc(d.oss_cad_date)}</button>`}
-      ${S.platform.startsWith("linux") ? '<p class="small muted">On Debian/Ubuntu you can instead: <span class="mono">sudo apt install openfpgaloader iverilog gtkwave</span></p>' : ""}</div>
+      ${S.platform.startsWith("linux") ? '<p class="small muted">On Debian/Ubuntu you can instead: <span class="mono">sudo apt install openfpgaloader iverilog gtkwave</span> (untested versions: Debian 13\'s openFPGALoader 0.13.1 makes flash writes with the CH347 adapter take a random 20 s to 1.5 min instead of about 3 s)</p>' : ""}</div>
     <div class="card"><h2>About</h2><p class="small">Open-source tools: Yosys, nextpnr, Project Apicula, openFPGALoader, Icarus Verilog.
       Nothing else is needed. Gowin EDA is optional: it is the vendor's own software, installed by you under its own licence, never
       downloaded nor distributed by mkbus_gw1nz. Licences and trademark notes: <span class="mono">fpga/THIRD_PARTY.md</span>.</p></div></div></div>`;
@@ -995,11 +997,12 @@ document.addEventListener("click", async (ev) => {
   if (r) {
     const a = r.dataset.run;
     if (a === "flash" && !confirm("Write the bitstream to the FPGA's internal flash?")) return;
+    if (a === "erase" && !confirm("Erase the FPGA's SRAM and internal flash? The design stored on the board is lost; the FPGA stays blank at power-up.")) return;
     if (a === "setup_full" && !confirm("Download and install the OSS CAD Suite (0.6–0.75 GB)?")) return;
     const extra = {};
     if (a === "build" && $("#seed")) extra.seed = $("#seed").value;
     if (a === "toolhelp") extra.tool = r.dataset.tool;
-    if (["program", "flash", "detect"].includes(a)) extra.cable = ($("#cable") && $("#cable").value) || S.cable || "";
+    if (["program", "flash", "erase", "detect"].includes(a)) extra.cable = ($("#cable") && $("#cable").value) || S.cable || "";
     run(a, extra);
     return;
   }

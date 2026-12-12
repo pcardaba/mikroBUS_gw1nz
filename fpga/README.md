@@ -76,8 +76,12 @@ function (button "Install OSS CAD Suite").  Then:
 
     fpga/mkbus_gw1nz doctor              # what is installed, and whether the JTAG adapter is seen
 
-On Linux you can instead `sudo apt install openfpgaloader iverilog gtkwave` (Debian's versions, not
-the tested ones) and keep the core install.
+The suite's openFPGALoader (1.2.0 in release 2026-12-05) is used before any system one, so programming
+behaves the same on every machine.  On Linux you can instead `sudo apt install openfpgaloader iverilog
+gtkwave` and keep the core install, but these are your distribution's versions, not the tested ones:
+Debian 13 ships openFPGALoader 0.13.1, whose CH347 driver (the Waveshare adapter) makes each flash write
+last a random 20 s to 1.5 min instead of about 3 s (fixed in openFPGALoader 1.1.0; SRAM loading is not
+affected).  `mkbus_gw1nz doctor` and `program` show which openFPGALoader they use, and warn about this one.
 
 #### If the download fails (proxy, firewall)
 
@@ -260,6 +264,7 @@ standard layout (your own comments in it are not kept).
 | `mkbus_gw1nz build [-v] [--seed N]` | synthesis, pin check, place and route, bitstream |
 | `mkbus_gw1nz sim [--view] [--models auto\|yosys\|gowin]` | run the testbench, optionally open the waveforms; `--models gowin`: Gowin's simulation library; skipped (not an error) when the project has no testbench |
 | `mkbus_gw1nz program [--flash]` | load the bitstream: SRAM (lost at power-off) or internal flash |
+| `mkbus_gw1nz erase [-c cable] [-y]` | erase the FPGA's SRAM and internal flash: blank at power-up, back to SRAM-only work |
 | `mkbus_gw1nz detect [-c cable]` | read the FPGA ID over JTAG (checks the wiring) |
 | `mkbus_gw1nz cables [--all]` | list the adapters plugged in and the supported cables |
 | `mkbus_gw1nz pll <MHz> -o rtl/pll.v` | write a PLL module for an output frequency (experimental) |
@@ -610,6 +615,13 @@ Access to the adapter, once per computer (`mkbus_gw1nz doctor` tells you when it
 `program` loads the FPGA's SRAM (fast, lost at power-off); `program --flash` writes the internal
 flash, loaded at every power-up and by the RELOAD button.  If a design ever makes JTAG
 unreachable, fit the jumper on J6 (JTAGSEL_N) and power-cycle.
+
+`erase` (Program page: "Erase flash") clears the SRAM and the internal flash, in about 2 s: the FPGA
+stays blank at power-up (DONE LED off), to go back to working with SRAM loads only.  With an empty
+flash the RELOAD button, or a power cycle, also clears a design loaded into SRAM.  openFPGALoader's
+`--bulk-erase` does not support the GW1NZ, so `erase` plays an SVF file (written next to its log in
+the temporary folder) with the erase steps of openFPGALoader's Gowin driver and checks of the FPGA's
+status register; it ends with an error if the FPGA still reports a design.
 
 ## Toolchains
 

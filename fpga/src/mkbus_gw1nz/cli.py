@@ -92,9 +92,11 @@ def cmd_doctor(args) -> int:
     exe = tc.find("openFPGALoader")
     if not exe:
         print("\nprogrammer: openFPGALoader is missing.")
-        print("  Linux (Debian/Ubuntu): sudo apt install openfpgaloader   (or: mkbus_gw1nz setup --full)")
-        print("  Windows / macOS:       mkbus_gw1nz setup --full")
+        print("  All systems:   mkbus_gw1nz setup --full   (tested openFPGALoader, used before any system one)")
+        print("  Linux, also:   sudo apt install openfpgaloader   (Debian 13's 0.13.1: slow flash writes with CH347)")
         return 0 if ok else 1
+    version = flow.loader_version(tc)
+    print("\nprogrammer: %s" % flow.loader_describe(tc, version))
     print("\nJTAG adapters:")
     try:
         found = cables.scan(tc)
@@ -106,6 +108,9 @@ def cmd_doctor(args) -> int:
         print("  %s  -> cable %s" % (a.describe(), a.cable(names)))
         if not a.accessible:
             print("    " + cables.access_hint(a))
+        if flow.loader_too_old(a.cable(names), version):
+            print("    openFPGALoader %s: flash writes with this adapter take a random 20 s to 1.5 min (CH347 "
+                  "driver bug, fixed in 1.1.0).  Fix: mkbus_gw1nz setup --full" % ".".join(map(str, version)))
     if not found:
         print("  none found.  Plug the adapter in (Waveshare CH347: JTAG mode, USB ID 1a86:55dd).")
         print("  Any adapter supported by openFPGALoader works: `mkbus_gw1nz cables --all`.")
@@ -289,6 +294,16 @@ def cmd_program(args) -> int:
     return 0
 
 
+def cmd_erase(args) -> int:
+    if not args.yes:
+        answer = input("Erase the FPGA's SRAM and internal flash (the design stored on the board is lost)? [y/N] ")
+        if answer.strip().lower() not in ("y", "yes"):
+            print("nothing erased")
+            return 1
+    flow.erase(_tc(args), args.cable)
+    return 0
+
+
 def cmd_detect(args) -> int:
     return flow.detect(_tc(args), args.cable)
 
@@ -429,6 +444,9 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("project", nargs="?", default=".")
     s.add_argument("-f", "--flash", action="store_true", help="write the internal flash (kept after power-off)")
     s.add_argument("-c", "--cable", help="openFPGALoader cable (default: [program] cable of project.toml, \"auto\" = detect)")
+    s = add("erase", cmd_erase, "erase the FPGA's SRAM and internal flash (blank at power-up: back to SRAM-only work)")
+    s.add_argument("-c", "--cable", default=cables.AUTO, help="openFPGALoader cable (default: detect)")
+    s.add_argument("-y", "--yes", action="store_true", help="do not ask for confirmation")
     s = add("detect", cmd_detect, "read the FPGA ID over JTAG")
     s.add_argument("-c", "--cable", default=cables.AUTO, help="openFPGALoader cable (default: detect)")
     s = add("pll", cmd_pll, "write a Verilog PLL module for an output frequency (experimental)")

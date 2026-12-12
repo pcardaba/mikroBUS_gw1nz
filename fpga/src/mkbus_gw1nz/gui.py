@@ -449,6 +449,9 @@ class App:
             p = self.need_project()
             cable = args.get("cable") or None
             return self.start(action, lambda log: flow.program(p, tc, flash=action == "flash", cable=cable, log=log))
+        if action == "erase":
+            cable = args.get("cable") or None
+            return self.start(action, lambda log: (flow.erase(tc, cable, log=log), None)[1])
         if action == "detect":
             cable = args.get("cable") or None
 

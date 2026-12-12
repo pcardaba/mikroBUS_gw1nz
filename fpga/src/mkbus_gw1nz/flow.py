@@ -678,8 +678,9 @@ def view_waves(tc: Toolchain, vcd: Path) -> None:
 def loader(tc: Toolchain) -> str:
     exe = tc.find("openFPGALoader")
     if not exe:
-        raise ToolError("openFPGALoader not found. Linux: `sudo apt install openfpgaloader`; "
-                        "Windows/macOS: `mkbus_gw1nz setup --full`")
+        raise ToolError("openFPGALoader not found: run `mkbus_gw1nz setup --full` (tested version; on Linux "
+                        "`sudo apt install openfpgaloader` also works, but Debian 13's 0.13.1 writes the flash "
+                        "slowly with the CH347 adapter)")
     return exe
 
 
@@ -694,6 +695,10 @@ def program(p: Project, tc: Toolchain, flash=False, cable=None, log=print) -> No
     cmd.append(p.rel(p.bitstream))
     log("programming %s (%s, cable %s)" % (p.rel(p.bitstream), "internal flash, kept after power-off" if flash
                                            else "SRAM, lost at power-off", cable))
+    version = loader_version(tc)
+    log("programmer: %s" % loader_describe(tc, version))
+    if flash:
+        log(flash_note(cable, version))
     lines = []
 
     def keep(line):
@@ -705,6 +710,120 @@ def program(p: Project, tc: Toolchain, flash=False, cable=None, log=print) -> No
             raise FlowError("the adapter works (cable %s) but no FPGA answered on JTAG: check that the board is "
                             "powered (3.3 V) and the wiring to J5 (TCK 1, TDI 3, TDO 5, TMS 9, GND 2)" % cable)
         raise FlowError("programming failed, see build/program.log (check the adapter with `mkbus_gw1nz cables`)")
+
+
+# openFPGALoader 1.1.0 fixed the CH347 driver (it never stored the TCK frequency, so the delays it makes
+# with TCK pulses, such as the wait of the GW1NZ flash erase, lasted a random time: 20 s to 1.5 min seen).
+LOADER_MIN = (1, 1, 0)
+
+
+def loader_version(tc: Toolchain) -> tuple[int, ...] | None:
+    """openFPGALoader version, e.g. (0, 13, 1); None when it cannot be read."""
+    try:
+        r = subprocess.run([loader(tc), "-V"], capture_output=True, text=True, env=tc.env(), timeout=20)
+    except (OSError, subprocess.TimeoutExpired, ToolError):
+        return None
+    got = re.search(r"v(\d+)\.(\d+)(?:\.(\d+))?", r.stdout + r.stderr)
+    return tuple(int(x or 0) for x in got.groups()) if got else None
+
+
+def loader_describe(tc: Toolchain, version: tuple[int, ...] | None) -> str:
+    """'openFPGALoader 1.2.0 (OSS CAD Suite 2026-12-05)' or '... (system: /usr/bin/openFPGALoader)'."""
+    from .toolchain import OSS_CAD_DATE
+    exe = tc.find("openFPGALoader")
+    if not exe:
+        return "openFPGALoader missing"
+    where = ("OSS CAD Suite %s" % OSS_CAD_DATE if tc.oss and Path(exe).is_relative_to(tc.oss)
+             else "system: %s" % exe)
+    return "openFPGALoader %s (%s)" % (".".join(map(str, version)) if version else "version unknown", where)
+
+
+def loader_too_old(cable: str, version: tuple[int, ...] | None) -> bool:
+    return cable.startswith("ch347") and version is not None and version < LOADER_MIN
+
+
+def flash_note(cable: str, version: tuple[int, ...] | None) -> str:
+    """What to expect while the internal flash is written (the erase step is the long one)."""
+    note = "writing the internal flash: erase, write, then CRC check. Do not unplug the board before the end."
+    if loader_too_old(cable, version):
+        note += (" With openFPGALoader %s and a CH347 adapter the erase step waits a random time, 20 s to "
+                 "1.5 min (CH347 driver bug, fixed in openFPGALoader 1.1.0): this is not a fault. "
+                 "`mkbus_gw1nz setup --full` installs a fixed openFPGALoader, used instead of the system one. "
+                 "Loading into SRAM is not affected (under 1 s)." % ".".join(map(str, version)))
+    return note
+
+
+# Erase of the SRAM and the embedded flash, as an SVF file played by openFPGALoader (its --bulk-erase only
+# supports the GW5A / GW2A families).  The steps are those of openFPGALoader's own Gowin driver before each
+# flash write (eraseSRAM + eraseFLASH, from Gowin TN653), with fixed waits instead of status polling, and
+# checks of the status register: a check that fails stops the file and openFPGALoader exits with an error.
+# The waits are explicit TCK counts + sleeps, so they do not depend on the cable driver (the CH347 bug of
+# openFPGALoader < 1.1.0 does not apply).  Tested on the board 2026-12-12: about 2 s.
+GW1NZ1_IDCODE = 0x0100681B
+_STATUS = "SIR 8 TDI (41);\nSDR 32 TDI (FFFFFFFF) TDO (%08X) MASK (%08X);"   # status register: expected bits
+
+
+def _cmd(op: int) -> str:
+    """One instruction followed by 6 TCK in Run-Test/Idle (openFPGALoader's Gowin send_command)."""
+    return "SIR 8 TDI (%02X);\nRUNTEST 6 TCK;" % op
+
+
+ERASE_STEPS = [   # (SVF statements, what a failure of the check in it means)
+    ("FREQUENCY 2.5E6 HZ;\nTRST ABSENT;\nENDIR IDLE;\nENDDR IDLE;\nSTATE RESET;\nSTATE IDLE;", None),
+    ("SIR 8 TDI (11);\nSDR 32 TDI (FFFFFFFF) TDO (%08X) MASK (FFFFFFFF);" % GW1NZ1_IDCODE,
+     "the FPGA answering on JTAG is not a GW1NZ-1 (ID code), nothing was erased"),
+    ("! SRAM erase: ConfigEnable, ERASE_SRAM, NOOP, wait, XFER_DONE, NOOP, ConfigDisable, NOOP", None),
+    (_cmd(0x15) + "\nRUNTEST IDLE 1000 TCK 1.0E-03 SEC;\n" + _STATUS % (0x80, 0x80),
+     "the FPGA did not enter configuration mode (SRAM erase), nothing was erased"),
+    (_cmd(0x05) + "\n" + _cmd(0x02) + "\nRUNTEST IDLE 20000 TCK 1.0E-02 SEC;\n" + _STATUS % (0x20, 0x20),
+     "the SRAM erase did not complete"),
+    (_cmd(0x09) + "\n" + _cmd(0x02) + "\n" + _cmd(0x3A) + "\n" + _cmd(0x02) + "\nRUNTEST IDLE 1000 TCK 1.0E-03 SEC;\n"
+     + _STATUS % (0, 0x2080), "the FPGA still reports a design after the SRAM erase"),
+    ("! flash erase: ConfigEnable, EFLASH_ERASE, 32 dummy bits, wait >= 160 ms with TCK, ConfigDisable, NOOP", None),
+    (_cmd(0x15) + "\nRUNTEST IDLE 1000 TCK 1.0E-03 SEC;\n" + _STATUS % (0x80, 0x80),
+     "the FPGA did not enter configuration mode (flash erase): the SRAM is erased, the flash is not"),
+    (_cmd(0x75) + "\nSDR 32 TDI (00000000);\nRUNTEST IDLE 600000 TCK 2.0E-01 SEC;\n" + _cmd(0x3A) + "\n" + _cmd(0x02)
+     + "\nRUNTEST IDLE 1000 TCK 5.0E-01 SEC;\n" + _STATUS % (0, 0x2080), "the flash erase did not complete"),
+]
+
+
+def erase_svf() -> tuple[str, dict[int, str]]:
+    """SVF text, and SVF line number -> meaning of the check that a failure at that line reports.
+    Line numbers count the non-empty lines, as openFPGALoader's SVF reader does."""
+    lines = ["! mkbus_gw1nz: erase the SRAM and the embedded flash of the GW1NZ-1 (written by `mkbus_gw1nz erase`)"]
+    where = {}
+    for text, meaning in ERASE_STEPS:
+        start = len(lines) + 1
+        lines += text.split("\n")
+        if meaning:
+            for n in range(start, len(lines) + 1):
+                where[n] = meaning
+    return "\n".join(lines) + "\n", where
+
+
+def erase(tc: Toolchain, cable: str | None = None, log=print) -> None:
+    """Erase the SRAM and the embedded flash: the FPGA is blank now and after power-up (back to SRAM-only work)."""
+    from .cables import resolve
+    cable = resolve(tc, cable)
+    text, where = erase_svf()
+    svf = Path(_tmp_log("erase.svf"))           # openFPGALoader recognises the .svf extension
+    svf.write_text(text)
+    log("erasing the FPGA: SRAM and internal flash (cable %s)" % cable)
+    log("programmer: %s" % loader_describe(tc, loader_version(tc)))
+    lines = []
+
+    def keep(line):
+        lines.append(line)
+        log(line)
+    rc = run([loader(tc), "-c", cable, str(svf)], Path.cwd(), Path(_tmp_log("erase.log")), tc.env(), keep)
+    if rc:
+        if any("no device found" in l.lower() for l in lines):
+            raise FlowError("the adapter works (cable %s) but no FPGA answered on JTAG: check that the board is "
+                            "powered (3.3 V) and the wiring to J5 (TCK 1, TDI 3, TDO 5, TMS 9, GND 2)" % cable)
+        at = next((int(m.group(1)) for l in lines for m in [re.search(r"error\(s\) at line (\d+)", l)] if m), None)
+        raise FlowError("erase failed: %s (see %s)" % (where.get(at, "openFPGALoader error"), _tmp_log("erase.log")))
+    log("erased: the FPGA is blank now and after power-up (DONE LED off).  Program SRAM to work without the flash; "
+        "with an empty flash the RELOAD button (or a power cycle) also clears a design loaded into SRAM.")
 
 
 def detect(tc: Toolchain, cable: str | None = None, log=print) -> int:

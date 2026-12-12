@@ -45,6 +45,67 @@ class CablesTest(unittest.TestCase):
 TEMPLATES = Path(project.__file__).with_name("templates")
 
 
+class FlashNoteTest(unittest.TestCase):
+    def test_note(self):
+        from mkbus_gw1nz.flow import flash_note
+        old = flash_note("ch347_jtag", (0, 13, 1))
+        self.assertIn("Do not unplug", old)
+        self.assertIn("openFPGALoader 0.13.1", old)              # CH347 erase bug before 1.1.0
+        self.assertIn("setup --full", old)
+        for cable, version in (("ch347_jtag", (1, 1, 0)), ("ft2232", (0, 13, 1)), ("ch347_jtag", None)):
+            note = flash_note(cable, version)
+            self.assertIn("Do not unplug", note)
+            self.assertNotIn("bug", note)
+
+    def test_loader_describe(self):
+        from mkbus_gw1nz import flow
+        from mkbus_gw1nz.toolchain import OSS_CAD_DATE
+
+        class Tc:
+            def __init__(self, oss, exe):
+                self.oss, self.exe = oss, exe
+
+            def find(self, name):
+                return self.exe
+        suite = Path("/opt/tools/oss-cad-suite")
+        self.assertEqual(flow.loader_describe(Tc(suite, str(suite / "bin/openFPGALoader")), (1, 2, 0)),
+                         "openFPGALoader 1.2.0 (OSS CAD Suite %s)" % OSS_CAD_DATE)
+        self.assertEqual(flow.loader_describe(Tc(None, "/usr/bin/openFPGALoader"), (0, 13, 1)),
+                         "openFPGALoader 0.13.1 (system: /usr/bin/openFPGALoader)")
+        self.assertEqual(flow.loader_describe(Tc(None, None), None), "openFPGALoader missing")
+
+
+class EraseTest(unittest.TestCase):
+    def test_svf(self):
+        from mkbus_gw1nz import flow
+        text, where = flow.erase_svf()
+        lines = text.splitlines()
+        self.assertTrue(all(l.startswith("!") or l.endswith(";") for l in lines))     # one statement per line
+        self.assertIn("TDO (0100681B)", text)                                       # GW1NZ-1 ID code checked first
+        self.assertLess(text.index("SIR 8 TDI (05)"), text.index("SIR 8 TDI (75)"))  # SRAM erase, then flash erase
+        self.assertTrue(lines[-1].startswith("SDR 32") and "MASK (00002080)" in lines[-1])  # ends on the DONE check
+        idline = next(n for n, l in enumerate(lines, 1) if "0100681B" in l)
+        self.assertIn("not a GW1NZ-1", where[idline])
+        self.assertIn("flash erase did not complete", where[len(lines)])
+
+    def test_failure_message(self):
+        from unittest import mock
+        from mkbus_gw1nz import flow
+        _, where = flow.erase_svf()
+        last = max(where)
+
+        def fake_run(cmd, cwd, logfile, env, log):
+            self.assertTrue(cmd[-1].endswith(".svf"))
+            log("Cannot proceed because of error(s) at line %d" % last)
+            return 1
+        with mock.patch.object(flow, "run", fake_run), mock.patch.object(flow, "loader", lambda tc: "openFPGALoader"), \
+                mock.patch.object(flow, "loader_version", lambda tc: (1, 2, 0)), \
+                mock.patch.object(flow, "loader_describe", lambda tc, v: "openFPGALoader 1.2.0"):
+            with self.assertRaises(flow.FlowError) as e:
+                flow.erase(mock.Mock(env=lambda: {}), "ch347_jtag", log=lambda l: None)
+        self.assertIn("flash erase did not complete", str(e.exception))
+
+
 class ProjectWriteTest(unittest.TestCase):
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as d:
